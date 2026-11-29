@@ -1,7 +1,7 @@
 import Image from 'next/image'
-import { Outfit } from 'next/font/google'
-
-const wordmark = Outfit({ subsets: ['latin'], weight: ['500', '700'], display: 'swap' })
+// Outfit is loaded via the Google Fonts <link> in app/layout.tsx (next/font/google
+// fails to fetch in the webpack CI build).
+const WORDMARK_FONT = { fontFamily: '"Outfit", "Plus Jakarta Sans", Arial, sans-serif' }
 
 /**
  * Logo + wordmark.
@@ -22,13 +22,13 @@ export function BrandWordmark({ tone = 'light', variant = 'pesantren' }: { tone?
         priority
       />
       {variant === 'app' ? (
-        <span className={`${wordmark.className} text-[16px] font-bold leading-none tracking-[0.08em] ${dark ? 'text-[#0e2a20]' : 'text-white'}`}>
+        <span style={WORDMARK_FONT} className={`text-[16px] font-bold leading-none tracking-[0.08em] ${dark ? 'text-[#0e2a20]' : 'text-white'}`}>
           ESKAHADE
         </span>
       ) : (
       /* Two lines, same height as the logo, flush on both edges. Negative right
          margins cancel the trailing letter-spacing so the edges line up. */
-      <span className={`${wordmark.className} flex h-9 flex-col justify-between py-[4px] uppercase ${dark ? 'text-[#0e2a20]' : 'text-white'}`}>
+      <span style={WORDMARK_FONT} className={`flex h-9 flex-col justify-between py-[4px] uppercase ${dark ? 'text-[#0e2a20]' : 'text-white'}`}>
         <span className={`-mr-[0.2em] block text-[8.5px] font-medium leading-none tracking-[0.2em] [text-align-last:justify] ${dark ? 'text-[#0e2a20]/70' : 'text-white/80'}`}>Pondok Pesantren</span>
         <span className="-mr-[0.06em] block text-[16px] font-bold leading-[0.72] tracking-[0.06em]">Sukahideng</span>
       </span>
