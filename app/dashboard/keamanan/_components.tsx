@@ -264,7 +264,7 @@ export function Modal({
 
         {/* Modal Footer */}
         {footer && (
-          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/80 px-5 sm:px-6 py-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
+          <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 bg-slate-50/80 px-5 sm:px-6 py-3.5 pb-[max(0.875rem,var(--sab))]">
             {footer}
           </footer>
         )}

@@ -115,7 +115,7 @@ export function SerahStep({
       </div>
 
       {showPayButton && (
-        <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[var(--sab)] backdrop-blur">
           <button
             onClick={onPay}
             className="flex w-full items-center justify-between rounded-lg bg-emerald-600 px-4 py-3 font-bold text-white transition hover:bg-emerald-700"

@@ -9,7 +9,13 @@ export type HeroConfig = {
   desktop: Crop
   mobile: Crop
 }
-export type TickerConfig = { text: string; backgroundColor: string; textColor: string }
+export type TickerConfig = {
+  text: string
+  backgroundColor: string
+  textColor: string
+  /** Pakai warna gelap tema pengguna (teks putih) alih-alih warna kustom di atas. */
+  followTheme: boolean
+}
 
 export const DEFAULT_HERO: HeroConfig = {
   imageUrl: '/dashboard-hero-default.webp',
@@ -18,7 +24,7 @@ export const DEFAULT_HERO: HeroConfig = {
   mobile: { x: 56, y: 50, zoom: 1 },
 }
 export const DEFAULT_TICKER: TickerConfig = {
-  text: 'Selamat datang di ESKAHADE. Pantau kegiatan pesantren dan tindak lanjuti hal yang perlu perhatian.', backgroundColor: '#12372a', textColor: '#ffffff',
+  text: 'Selamat datang di ESKAHADE. Pantau kegiatan pesantren dan tindak lanjuti hal yang perlu perhatian.', backgroundColor: '#12372a', textColor: '#ffffff', followTheme: true,
 }
 
 function crop(value: unknown, fallback: Crop): Crop {
@@ -54,6 +60,8 @@ export function parseTickerConfig(value: string | null): TickerConfig {
       text: typeof raw.text === 'string' ? raw.text.slice(0, 500) : DEFAULT_TICKER.text,
       backgroundColor: color(raw.backgroundColor, DEFAULT_TICKER.backgroundColor),
       textColor: color(raw.textColor, DEFAULT_TICKER.textColor),
+      // Belum pernah disimpan dengan opsi ini → ikuti tema (bawaan baru).
+      followTheme: typeof raw.followTheme === 'boolean' ? raw.followTheme : DEFAULT_TICKER.followTheme,
     }
   } catch { return DEFAULT_TICKER }
 }

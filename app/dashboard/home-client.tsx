@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { StaffNotificationBell } from '@/components/notifications/staff-notification-bell'
 import Link from 'next/link'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, Megaphone, RefreshCw, Settings2, X } from 'lucide-react'
 import type { FiturAkses } from '@/lib/cache/fitur-akses'
 import { getIcon, getMenuTitle } from '@/lib/menu/config'
 import { useDashboardSidebar } from '@/components/layout/menu-context'
 import type { HeroConfig, TickerConfig } from '@/lib/dashboard/config'
+import { BrandWordmark } from '@/components/shared/brand-wordmark'
 import { saveDashboardShortcuts } from './actions'
 import './home.css'
 
@@ -25,12 +25,26 @@ type Props = {
   ticker: TickerConfig
 }
 
+const FONT = { fontFamily: '"Plus Jakarta Sans", Arial, sans-serif' }
+
+const DEFAULT_HERO = '/dashboard-hero-default.webp'
+
 function HeroPhoto({ hero }: { hero: HeroConfig }) {
+  // Fall back to the bundled pesantren photo if the configured image fails.
+  const [src, setSrc] = useState(hero.imageUrl || DEFAULT_HERO)
+  const imgs = useRef<(HTMLImageElement | null)[]>([])
+  useEffect(() => setSrc(hero.imageUrl || DEFAULT_HERO), [hero.imageUrl])
+  // The error event can fire before hydration; re-check once mounted.
+  useEffect(() => {
+    if (imgs.current.some(img => img && img.complete && img.naturalWidth === 0)) setSrc(DEFAULT_HERO)
+  }, [src])
   const image = (mode: 'desktop' | 'mobile') => {
     const crop = hero[mode]
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={hero.imageUrl} alt="" aria-hidden="true"
+      <img src={src} alt="" aria-hidden="true"
+        ref={el => { imgs.current[mode === 'desktop' ? 0 : 1] = el }}
+        onError={() => setSrc(current => (current === DEFAULT_HERO ? current : DEFAULT_HERO))}
         className={`absolute inset-0 h-full w-full object-cover ${mode === 'desktop' ? 'hidden md:block' : 'md:hidden'}`}
         style={{ objectPosition: `${crop.x}% ${crop.y}%`, transform: `scale(${crop.zoom})` }} />
     )
@@ -49,38 +63,13 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
-  const userNameRef = useRef<HTMLHeadingElement>(null)
 
   useEffect(() => setShortcuts(initialShortcuts), [initialShortcuts])
-  useEffect(() => setAvatarFailed(false), [avatarUrl])
-
+  const avatarRef = useRef<HTMLImageElement>(null)
   useEffect(() => {
-    const element = userNameRef.current
-    if (!element) return
-    let cancelled = false
-    const fitName = () => {
-      if (cancelled) return
-      const width = element.clientWidth
-      if (!width) return
-      const maxSize = window.matchMedia('(min-width: 768px)').matches ? 42 : 30
-      let size = maxSize
-      element.style.fontSize = String(size) + 'px'
-      while (element.scrollWidth > width && size > 10) {
-        size = Math.max(10, size - 0.5)
-        element.style.fontSize = String(size) + 'px'
-      }
-    }
-    fitName()
-    const observer = new ResizeObserver(fitName)
-    observer.observe(element)
-    window.addEventListener('resize', fitName)
-    document.fonts?.ready.then(fitName)
-    return () => {
-      cancelled = true
-      observer.disconnect()
-      window.removeEventListener('resize', fitName)
-    }
-  }, [userName])
+    const img = avatarRef.current
+    setAvatarFailed(Boolean(img && img.complete && img.naturalWidth === 0))
+  }, [avatarUrl])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -121,71 +110,186 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
     setMessage(null)
     startRefresh(() => router.refresh())
   }
-  const initial = userName.trim().slice(0, 1).toUpperCase() || 'P'
+  const initials = userName.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase() || 'P'
   const filteredMenu = menu.filter(item => item.href !== '/dashboard' &&
     `${item.title} ${item.group_name}`.toLocaleLowerCase('id').includes(filter.toLocaleLowerCase('id')))
   const whiteText = hero.textColor === 'white'
+  const glassBtn = whiteText
+    ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
+    : 'border-black/10 bg-white/60 text-[#0e2a20] hover:bg-white/80'
 
   return (
-    <div className="dashboard-home min-h-full bg-[#f7f1e5] text-[#1c2923] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500 motion-reduce:animate-none">
-      <section className={"relative isolate h-[292px] overflow-hidden bg-[#12372a] sm:h-[316px] md:h-[326px] " + (whiteText ? 'text-white' : 'text-black')}>
+    <div style={FONT} className="dashboard-home flex min-h-[100dvh] flex-col bg-white text-[#14211b]">
+      {/* Hero: admin-configured photo with greeting and name */}
+      <section className={'relative isolate h-[calc(300px+var(--sat))] overflow-hidden bg-[#0b1f18] sm:h-[calc(320px+var(--sat))] ' + (whiteText ? 'text-white' : 'text-[#0e2a20]')}>
         <HeroPhoto hero={hero} />
-        <div className={"absolute inset-0 " + (whiteText ? 'bg-gradient-to-r from-black/75 via-black/35 to-black/5' : 'bg-gradient-to-r from-white/85 via-white/45 to-white/5')} />
-        <div className="relative z-10 mx-auto flex h-full max-w-7xl flex-col justify-between px-4 pb-6 pt-4 sm:px-6 md:pb-7 md:pt-5">
+        <div
+          aria-hidden
+          className={'absolute inset-0 ' + (whiteText
+            ? 'bg-gradient-to-t from-[#07160f] via-[#07160f]/55 to-[#07160f]/20'
+            : 'bg-gradient-to-t from-white/90 via-white/50 to-white/10')}
+        />
+        <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pb-12 pt-[calc(1rem+var(--sat))] sm:px-8">
           <div className="flex items-center justify-between gap-3">
-            <button type="button" onClick={() => { if (window.matchMedia('(max-width: 767px)').matches) openSidebar() }} aria-label="Buka sidebar" title="Buka sidebar" className="group flex min-w-0 items-center gap-2.5 rounded-lg text-left transition duration-200 active:scale-95 motion-reduce:transition-none">
-              <Image src="/logo.png" alt="Logo Pesantren ESKAHADE" width={34} height={34} priority className="h-8 w-8 shrink-0 object-contain transition-transform duration-200 group-hover:scale-105" />
-              <span className="truncate font-serif text-base font-semibold tracking-[0.08em] transition-opacity group-hover:opacity-85 sm:text-lg">ESKAHADE</span>
+            <button
+              type="button"
+              onClick={() => { if (window.matchMedia('(max-width: 767px)').matches) openSidebar() }}
+              aria-label="Buka menu"
+              className="rounded-lg transition active:scale-95"
+            >
+              <BrandWordmark variant="app" tone={whiteText ? 'light' : 'dark'} />
             </button>
-            <div className={whiteText ? "flex shrink-0 items-center gap-1.5 rounded-full bg-black/55 p-1 backdrop-blur-sm" : "flex shrink-0 items-center gap-1.5 rounded-full bg-white/85 p-1 backdrop-blur-sm"}>
-              <button onClick={refresh} disabled={isRefreshing} title="Segarkan dashboard" aria-label="Segarkan dashboard" className="flex h-9 w-9 items-center justify-center rounded-full border border-current/30 transition duration-200 hover:bg-white/15 active:scale-95 motion-reduce:transition-none disabled:opacity-60"><RefreshCw className={"h-4 w-4 " + (isRefreshing ? 'animate-spin' : '')} aria-hidden="true" /></button>
-
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                onClick={refresh}
+                disabled={isRefreshing}
+                title="Segarkan"
+                aria-label="Segarkan dashboard"
+                className={'flex h-9 w-9 items-center justify-center rounded-full border backdrop-blur-md transition active:scale-95 disabled:opacity-60 ' + glassBtn}
+              >
+                <RefreshCw className={'h-4 w-4 ' + (isRefreshing ? 'animate-spin' : '')} aria-hidden="true" />
+              </button>
               <StaffNotificationBell tone="overlay" />
-              <Link href="/dashboard/profil" title="Profil saya" aria-label="Profil saya" className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-current/35 bg-white/15 text-sm font-bold transition duration-200 hover:bg-white/25 active:scale-95 motion-reduce:transition-none">
-                {avatarUrl && !avatarFailed ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={avatarUrl} alt="" aria-hidden="true" onError={() => setAvatarFailed(true)} className="h-full w-full object-cover" />
-                ) : <span aria-hidden="true">{initial}</span>}
-              </Link>
             </div>
           </div>
-          <div className="w-full max-w-2xl">
 
-            <p className="text-sm font-medium leading-tight opacity-95 sm:text-base">{greeting}</p>
-            <h1 ref={userNameRef} className="w-full whitespace-nowrap font-serif text-[30px] font-semibold leading-[1.08] tracking-tight">{userName}</h1>
-            <p className={"mt-2 inline-flex max-w-full rounded-full border px-3 py-1 text-xs font-semibold backdrop-blur-md " + (whiteText ? "border-white/25 bg-white/15 text-white" : "border-black/10 bg-white/35 text-black")}>{primaryRoleLabel}</p>
-          </div>
+          <div className="mt-auto flex w-full max-w-2xl items-center gap-4">
+              <Link
+                href="/dashboard/profil"
+                aria-label="Profil saya"
+                className={'flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full text-[22px] font-extrabold ring-2 transition active:scale-95 ' + (whiteText ? 'bg-white/15 text-white ring-white/30' : 'bg-white/70 text-[#0e2a20] ring-black/10')}
+              >
+                {avatarUrl && !avatarFailed ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img ref={avatarRef} src={avatarUrl} alt="" aria-hidden="true" onError={() => setAvatarFailed(true)} className="h-full w-full object-cover" />
+                ) : <span aria-hidden="true">{initials}</span>}
+              </Link>
+              <div className="min-w-0">
+                <p className={'text-[13px] font-medium ' + (whiteText ? 'text-white/75' : 'text-[#0e2a20]/65')}>{greeting}</p>
+                <h1 className="truncate text-[23px] font-extrabold leading-tight tracking-[-0.02em]">{userName}</h1>
+                <p className={'text-[13px] font-medium ' + (whiteText ? 'text-white/60' : 'text-[#0e2a20]/55')}>{primaryRoleLabel}</p>
+              </div>
+            </div>
         </div>
       </section>
 
-      {ticker.text && <div className="dashboard-ticker flex min-h-11 items-center overflow-hidden px-4" style={{ backgroundColor: ticker.backgroundColor, color: ticker.textColor }}>
-        <Megaphone className="mr-2 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div className="dashboard-ticker-window flex-1 overflow-hidden"><div className="dashboard-ticker-track whitespace-nowrap text-sm" aria-label={ticker.text}>{ticker.text}<span aria-hidden="true" className="mx-16">•</span><span aria-hidden="true">{ticker.text}</span></div></div>
-      </div>}
+      {/* Sheet */}
+      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-white">
+        <div className="mx-auto max-w-6xl space-y-6 px-5 pb-8 pt-6 sm:px-8">
+          {ticker.text && (
+            <div
+              className={'dashboard-ticker flex min-h-11 items-center overflow-hidden rounded-2xl px-4 ' + (ticker.followTheme ? 'bg-[var(--accent-solid)] text-white' : '')}
+              style={ticker.followTheme ? undefined : { backgroundColor: ticker.backgroundColor, color: ticker.textColor }}
+            >
+              <Megaphone className="mr-2.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="dashboard-ticker-window flex-1 overflow-hidden">
+                <div className="dashboard-ticker-track whitespace-nowrap text-[13px] font-medium" aria-label={ticker.text}>
+                  {ticker.text}<span aria-hidden="true" className="mx-16">•</span><span aria-hidden="true">{ticker.text}</span>
+                </div>
+              </div>
+            </div>
+          )}
 
-      <div className="mx-auto max-w-7xl space-y-6 px-4 py-5 sm:px-6 md:py-7 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-3 motion-safe:duration-500 motion-reduce:animate-none">
-        {message && <p role="status" className="rounded-lg border border-[#ddd4c3] bg-white px-4 py-3 text-sm">{message}</p>}
-        <section aria-labelledby="shortcuts-heading">
-          <div className="mb-3 flex items-center justify-between gap-3"><h2 id="shortcuts-heading" className="text-sm font-semibold text-[#66736c] sm:text-base">{dateLabel}</h2><button onClick={editShortcuts} className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#247451] transition duration-200 hover:bg-[#e7eee6] active:scale-95 motion-reduce:transition-none"><Settings2 className="h-4 w-4" /> Atur pintasan</button></div>
-          {shortcuts.length ? <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:grid-cols-8">
-            {shortcuts.map(item => { const Icon = getIcon(item.icon); return <Link key={item.id} href={item.href} className="group flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-xl border border-[#e4ddcf] bg-[#fffdf8] px-1.5 py-2 text-center transition duration-200 hover:-translate-y-0.5 hover:border-[#9ab5a2] hover:bg-white active:scale-[0.97] motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#247451] sm:min-h-[84px] sm:gap-2 sm:px-2">
-              <Icon className="h-5 w-5 text-[#12372a] group-hover:text-[#247451] sm:h-[22px] sm:w-[22px]" aria-hidden="true" />
-              <span className="line-clamp-2 text-[10px] font-medium leading-tight text-[#1c2923] sm:text-xs">{getMenuTitle(item.title)}</span>
-            </Link> })}
-          </div> : <div className="rounded-xl border border-dashed border-[#c9d8ce] px-5 py-7 text-sm text-[#66736c]">Belum ada pintasan. Pilih menu yang paling sering Anda gunakan.</div>}
-        </section>
+          {message && <p role="status" className="rounded-2xl bg-[#f3f6f4] px-4 py-3 text-[13px] text-[#0e2a20]">{message}</p>}
 
+          <section aria-labelledby="shortcuts-heading">
+            <div className="mb-4 flex items-end justify-between gap-3">
+              <div>
+                <h2 id="shortcuts-heading" className="text-[17px] font-extrabold tracking-[-0.01em] text-[#0e2a20]">Pintasan</h2>
+                <p className="text-[12.5px] text-[#6b7670]">{dateLabel}</p>
+              </div>
+              <button
+                onClick={editShortcuts}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#f3f6f4] px-3.5 text-[12.5px] font-semibold text-[#0e2a20] transition hover:bg-[#e8eeea] active:scale-95"
+              >
+                <Settings2 className="h-3.5 w-3.5" /> Atur
+              </button>
+            </div>
+
+            {shortcuts.length ? (
+              <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6 lg:grid-cols-8">
+                {shortcuts.map(item => {
+                  const Icon = getIcon(item.icon)
+                  return (
+                    <Link
+                      key={item.id}
+                      href={item.href}
+                      className="group flex flex-col items-center gap-2 rounded-2xl text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0e2a20]"
+                    >
+                      <span className="flex h-16 w-full items-center justify-center rounded-[20px] bg-[var(--accent-soft)] text-[var(--accent-ink)] transition duration-200 group-hover:-translate-y-0.5 group-hover:bg-[var(--accent-soft-hover)] group-active:scale-95 motion-reduce:transform-none">
+                        <Icon className="h-6 w-6" aria-hidden="true" />
+                      </span>
+                      <span className="line-clamp-2 px-0.5 text-[11.5px] font-medium leading-tight text-[#14211b]">{getMenuTitle(item.title)}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            ) : (
+              <button
+                onClick={editShortcuts}
+                className="w-full rounded-2xl border border-dashed border-[#cfd8d3] px-5 py-8 text-center text-[13px] text-[#6b7670] transition hover:bg-[#f7f9f8]"
+              >
+                Belum ada pintasan. Ketuk untuk memilih menu yang sering Anda pakai.
+              </button>
+            )}
+          </section>
+        </div>
       </div>
 
-      <dialog ref={dialogRef} className="m-auto w-[min(96vw,650px)] max-h-[85dvh] rounded-2xl border border-[#ddd4c3] bg-[#fffdf8] p-0 text-[#1c2923] shadow-xl backdrop:bg-black/50">
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-[#e4ddcf] bg-[#fffdf8] px-5 py-4"><div><h2 className="font-serif text-lg font-semibold">Atur pintasan</h2><p className="text-xs text-[#66736c]">Pilih maksimal 8 menu yang Anda gunakan.</p></div><button onClick={() => dialogRef.current?.close()} aria-label="Tutup" className="rounded-lg p-2 hover:bg-[#e7eee6]"><X className="h-5 w-5" /></button></div>
-        {message && <p role="alert" className="mx-5 mt-4 rounded-lg border border-[#ddd4c3] bg-white px-3 py-2 text-sm">{message}</p>}
-        <div className="max-h-[60dvh] overflow-y-auto p-5">
-          <input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Cari menu..." aria-label="Cari menu" className="mb-4 w-full rounded-lg border border-[#ddd4c3] bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-[#247451]" />
-          {draft.length > 0 && <div className="mb-5"><p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#66736c]">Dipilih ({draft.length}/8)</p><div className="space-y-1">{draft.map(id => { const item = menu.find(value => value.id === id); if (!item) return null; return <div key={id} className="flex items-center gap-2 rounded-lg bg-[#eaf3e9] px-3 py-2 text-sm"><span className="flex-1">{getMenuTitle(item.title)}</span><button onClick={() => moveDraft(id, -1)} aria-label={`Naikkan ${item.title}`} className="p-1"><ArrowUp className="h-4 w-4" /></button><button onClick={() => moveDraft(id, 1)} aria-label={`Turunkan ${item.title}`} className="p-1"><ArrowDown className="h-4 w-4" /></button><button onClick={() => toggleDraft(id)} aria-label={`Hapus ${item.title}`} className="p-1"><X className="h-4 w-4" /></button></div> })}</div></div>}
-          <div className="space-y-1">{filteredMenu.map(item => <label key={item.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm hover:bg-[#f7f1e5]"><input type="checkbox" checked={draft.includes(item.id)} disabled={!draft.includes(item.id) && draft.length >= 8} onChange={() => toggleDraft(item.id)} /><span className="flex-1">{getMenuTitle(item.title)}</span><span className="text-xs text-[#66736c]">{item.group_name}</span></label>)}</div>
+      <dialog
+        ref={dialogRef}
+        style={FONT}
+        className="m-auto w-[min(94vw,560px)] max-h-[85dvh] overflow-hidden rounded-3xl bg-white p-0 text-[#14211b] shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm"
+      >
+        <div className="flex items-start justify-between px-6 pb-3 pt-6">
+          <div>
+            <h2 className="text-[19px] font-extrabold tracking-[-0.01em] text-[#0e2a20]">Atur pintasan</h2>
+            <p className="mt-0.5 text-[13px] text-[#6b7670]">Pilih hingga 8 menu yang paling sering Anda pakai.</p>
+          </div>
+          <button onClick={() => dialogRef.current?.close()} aria-label="Tutup" className="-mr-2 -mt-1 flex h-9 w-9 items-center justify-center rounded-full hover:bg-[#f3f6f4]"><X className="h-5 w-5" /></button>
         </div>
-        <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[#e4ddcf] bg-[#fffdf8] px-5 py-4"><button onClick={() => dialogRef.current?.close()} className="rounded-lg px-4 py-2.5 text-sm">Batal</button><button disabled={!!busy} onClick={saveShortcuts} className="rounded-lg bg-[#12372a] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Simpan pintasan</button></div>
+        {message && <p role="alert" className="mx-6 mb-2 rounded-xl bg-rose-50 px-3 py-2 text-[13px] text-rose-800">{message}</p>}
+        <div className="max-h-[58dvh] overflow-y-auto px-6 pb-4">
+          <input
+            value={filter}
+            onChange={event => setFilter(event.target.value)}
+            placeholder="Cari menu"
+            aria-label="Cari menu"
+            className="mb-4 h-11 w-full rounded-xl border border-[#e3e7e5] bg-[#f5f7f6] px-4 text-[14px] outline-none transition focus:border-[#0e2a20] focus:bg-white focus:ring-4 focus:ring-[#0e2a20]/10"
+          />
+          {draft.length > 0 && (
+            <div className="mb-5">
+              <p className="mb-2 text-[12px] font-semibold text-[#6b7670]">Dipilih · {draft.length}/8</p>
+              <div className="space-y-1.5">
+                {draft.map(id => {
+                  const item = menu.find(value => value.id === id)
+                  if (!item) return null
+                  return (
+                    <div key={id} className="flex items-center gap-1 rounded-xl bg-[#e8f3ec] py-1.5 pl-3.5 pr-1.5 text-[14px] font-medium text-[#0e2a20]">
+                      <span className="flex-1">{getMenuTitle(item.title)}</span>
+                      <button onClick={() => moveDraft(id, -1)} aria-label={`Naikkan ${item.title}`} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/60"><ArrowUp className="h-4 w-4" /></button>
+                      <button onClick={() => moveDraft(id, 1)} aria-label={`Turunkan ${item.title}`} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/60"><ArrowDown className="h-4 w-4" /></button>
+                      <button onClick={() => toggleDraft(id)} aria-label={`Hapus ${item.title}`} className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/60"><X className="h-4 w-4" /></button>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          <div className="space-y-0.5">
+            {filteredMenu.map(item => (
+              <label key={item.id} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-[14px] hover:bg-[#f5f7f6] has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+                <input type="checkbox" className="h-4 w-4 accent-[#0e2a20]" checked={draft.includes(item.id)} disabled={!draft.includes(item.id) && draft.length >= 8} onChange={() => toggleDraft(item.id)} />
+                <span className="flex-1 font-medium">{getMenuTitle(item.title)}</span>
+                <span className="text-[12px] text-[#6b7670]">{item.group_name}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div className="flex gap-2 border-t border-[#eef0ee] px-6 py-4">
+          <button onClick={() => dialogRef.current?.close()} className="h-11 flex-1 rounded-full text-[14px] font-semibold text-[#0e2a20] hover:bg-[#f3f6f4]">Batal</button>
+          <button disabled={!!busy} onClick={saveShortcuts} className="h-11 flex-1 rounded-full bg-[#0e2a20] text-[14px] font-bold text-white transition hover:bg-[#143a2c] disabled:opacity-50">Simpan</button>
+        </div>
       </dialog>
     </div>
   )

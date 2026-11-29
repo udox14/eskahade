@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { CheckCircle, Info, Warning, WarningCircle } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import type { InboxItem } from '@/lib/notifications/inbox'
 
@@ -66,11 +67,12 @@ export function formatRelativeTime(iso: string, now = Date.now()): string {
   return new Date(iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' })
 }
 
-const LEVEL_DOT: Record<InboxItem['level'], string> = {
-  info: 'bg-sky-500',
-  success: 'bg-emerald-500',
-  warning: 'bg-amber-500',
-  danger: 'bg-rose-500',
+/** Icon tile per level: soft tinted square with a matching glyph. */
+const LEVEL_STYLE: Record<InboxItem['level'], { tile: string; Icon: typeof Info }> = {
+  info: { tile: 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300', Icon: Info },
+  success: { tile: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300', Icon: CheckCircle },
+  warning: { tile: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300', Icon: Warning },
+  danger: { tile: 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300', Icon: WarningCircle },
 }
 
 export function UnreadBadge({ count, className }: { count: number; className?: string }) {
@@ -98,29 +100,37 @@ export function NotificationRow({
   compact?: boolean
 }) {
   const unread = !item.read_at
+  const { tile, Icon } = LEVEL_STYLE[item.level] ?? LEVEL_STYLE.info
   return (
     <button
       type="button"
       onClick={() => onOpen(item)}
       className={cn(
-        'flex w-full items-start gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600',
-        compact ? 'px-4 py-3' : 'px-4 py-3.5 sm:px-5',
-        unread ? 'bg-emerald-50/50 hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
+        'group flex w-full items-start gap-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-emerald-600',
+        compact ? 'rounded-2xl px-3 py-3' : 'px-4 py-4 sm:px-5',
+        unread
+          ? 'bg-emerald-50/60 hover:bg-emerald-50 dark:bg-emerald-950/20 dark:hover:bg-emerald-950/40'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/60',
       )}
     >
-      <span className={cn('mt-1.5 h-2 w-2 shrink-0 rounded-full', unread ? LEVEL_DOT[item.level] : 'bg-transparent')} aria-hidden="true" />
+      <span className={cn('relative mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tile)} aria-hidden="true">
+        <Icon className="h-5 w-5" weight="duotone" />
+        {unread && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-600 ring-2 ring-white dark:ring-slate-900" />}
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-start justify-between gap-2">
-          <span className={cn('text-sm leading-snug text-slate-900 dark:text-slate-100', unread ? 'font-semibold' : 'font-medium')}>
+        <span className="flex items-baseline justify-between gap-3">
+          <span className={cn('text-[14px] leading-snug text-slate-900 dark:text-slate-100', unread ? 'font-bold' : 'font-semibold')}>
             {item.title}
           </span>
-          <span className="shrink-0 whitespace-nowrap pt-0.5 text-[11px] text-slate-400">{formatRelativeTime(item.created_at)}</span>
+          <span className="shrink-0 whitespace-nowrap text-[11.5px] text-slate-500">{formatRelativeTime(item.created_at)}</span>
         </span>
-        <span className={cn('mt-0.5 block text-xs leading-relaxed text-slate-600 dark:text-slate-400', compact && 'line-clamp-2')}>
+        <span className={cn('mt-1 block text-[13px] leading-relaxed text-slate-600 dark:text-slate-400', compact && 'line-clamp-3')}>
           {item.body}
         </span>
-        {!compact && (
-          <span className="mt-1.5 inline-block text-[11px] font-medium text-slate-400">{item.category_label}</span>
+        {item.category_label && (
+          <span className="mt-2 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+            {item.category_label}
+          </span>
         )}
       </span>
       {unread && <span className="sr-only">Belum dibaca</span>}

@@ -1,13 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
-import Link from 'next/link'
-import { ArrowLeft, ChevronRight, Eye, EyeOff, Loader2, ShieldCheck, UsersRound } from 'lucide-react'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { login } from './actions'
+import { AuthShell, authStyles, useAuthLeave } from '@/components/shared/auth-shell'
 
-export default function LoginForm() {
+function StaffLoginForm() {
+  const leave = useAuthLeave()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
@@ -17,10 +17,12 @@ export default function LoginForm() {
     try {
       const formData = new FormData(e.currentTarget)
       const result = await login(formData)
-      if (result?.error) {
+      if (result && 'error' in result && result.error) {
         setIsSubmitting(false)
         toast.error('Login Gagal', { description: result.error })
+        return
       }
+      leave('/dashboard', { replace: true, refresh: true })
     } catch (err: unknown) {
       if (typeof err === 'object' && err !== null && 'digest' in err && typeof err.digest === 'string' && err.digest.startsWith('NEXT_REDIRECT')) return
       setIsSubmitting(false)
@@ -29,90 +31,70 @@ export default function LoginForm() {
   }
 
   return (
-    <main className="public-theme min-h-dvh flex flex-col justify-center items-center bg-[#fffdf8] px-4 py-8 relative selection:bg-[#247451] selection:text-white overflow-hidden">
-      {/* Decorative Topographic Waves Pattern Overlay */}
-      <div className="absolute inset-0 bg-pattern-waves pointer-events-none z-0 opacity-70" />
-      <div className="absolute -left-20 -top-20 w-96 h-96 rounded-full bg-[#12372a]/10 blur-[100px] pointer-events-none animate-blob-1 z-0" />
-      <div className="absolute right-0 bottom-0 w-[500px] h-[500px] rounded-full bg-[#247451]/10 blur-[120px] pointer-events-none animate-blob-2 z-0" />
-
-      <div className="w-full max-w-sm relative z-10 public-rise">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-3 mb-5 transition-opacity hover:opacity-80">
-            <Image src="/logo.png" alt="Logo" width={44} height={44} className="h-11 w-11 object-contain" priority />
-            <div className="text-left">
-              <span className="block text-[10px] font-bold uppercase tracking-widest text-[#247451]">ESKAHADE</span>
-              <span className="block text-sm font-extrabold text-[#12372a]">Pesantren Sukahideng</span>
-            </div>
-          </Link>
-          <h1 className="text-2xl font-black text-[#12372a] tracking-tight">Portal Internal</h1>
-          <p className="mt-1.5 text-xs font-semibold text-[#66736c]">Silakan masuk ke akun Anda.</p>
+      <form method="post" onSubmit={handleLogin} className="space-y-5">
+        <div>
+          <label htmlFor="staff-login-email" className={authStyles.label}>Email</label>
+          <input
+            id="staff-login-email"
+            name="email"
+            type="email"
+            required
+            autoComplete="username"
+            placeholder="nama@sukahideng.or.id"
+            disabled={isSubmitting}
+            className={authStyles.input}
+          />
         </div>
 
-        {/* Card */}
-        <div className="bg-white/95 backdrop-blur-md rounded-2xl p-6 sm:p-8 shadow-xl shadow-[#12372a]/5 border border-[#ddd4c3]/60">
-          <form method="post" onSubmit={handleLogin} className="space-y-5">
-            <div className="space-y-1.5">
-              <label className="text-xs font-extrabold text-[#12372a]">Email / Username</label>
-              <input 
-                name="email" 
-                type="email" 
-                required 
-                autoComplete="username" 
-                placeholder="admin@sukahideng.or.id" 
-                disabled={isSubmitting} 
-                className="w-full rounded-xl border border-[#ddd4c3] bg-white px-4 py-2.5 text-sm text-[#1c2923] transition-colors placeholder:text-gray-400 focus:border-[#247451] focus:outline-none focus:ring-2 focus:ring-[#247451]/20 disabled:opacity-60 disabled:bg-gray-50"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-extrabold text-[#12372a]">Password</label>
-              <div className="relative">
-                <input 
-                  name="password" 
-                  type={showPassword ? 'text' : 'password'} 
-                  required 
-                  autoComplete="current-password" 
-                  placeholder="••••••••" 
-                  disabled={isSubmitting} 
-                  className="w-full rounded-xl border border-[#ddd4c3] bg-white pl-4 pr-10 py-2.5 text-sm text-[#1c2923] transition-colors placeholder:text-gray-400 focus:border-[#247451] focus:outline-none focus:ring-2 focus:ring-[#247451]/20 disabled:opacity-60 disabled:bg-gray-50"
-                />
-                <button 
-                  type="button" 
-                  onClick={() => setShowPassword(!showPassword)} 
-                  className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-[#247451]" 
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                >
-                  {showPassword ? <EyeOff aria-hidden className="h-4 w-4" /> : <Eye aria-hidden className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <button type="submit" disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#12372a] py-3 text-sm font-extrabold text-white shadow-md shadow-[#12372a]/20 hover:bg-[#09251c] focus:outline-none focus:ring-2 focus:ring-[#12372a] focus:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed transition-all">
-                {isSubmitting ? <><Loader2 aria-hidden className="h-4 w-4 animate-spin text-[#c9952e]" /> Memproses...</> : 'Masuk Portal Internal'}
-              </button>
-            </div>
-          </form>
-
-          <div className="mt-6 flex items-center justify-center">
-            <a href="https://wa.me/6282218943383" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#66736c] hover:text-[#12372a] transition-colors">
-              <ShieldCheck aria-hidden className="h-3.5 w-3.5 text-[#247451]" /> 
-              Lupa sandi? Hubungi Admin IT
-            </a>
+        <div>
+          <label htmlFor="staff-login-password" className={authStyles.label}>Kata sandi</label>
+          <div className="relative">
+            <input
+              id="staff-login-password"
+              name="password"
+              type={showPassword ? 'text' : 'password'}
+              required
+              autoComplete="current-password"
+              placeholder="Masukkan kata sandi"
+              disabled={isSubmitting}
+              className={`${authStyles.input} pr-12`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword(!showPassword)}
+              className={`${authStyles.eyeBtn} mt-[3px]`}
+              aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+            >
+              {showPassword ? <EyeOff aria-hidden className="h-[18px] w-[18px]" /> : <Eye aria-hidden className="h-[18px] w-[18px]" />}
+            </button>
           </div>
+          <a
+            href="https://wa.me/6282218943383"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${authStyles.hint} mt-2 inline-block font-semibold text-[#0e2a20] underline-offset-4 hover:underline`}
+          >
+            Lupa kata sandi? Hubungi Admin IT
+          </a>
         </div>
 
-        {/* Footer Navigation */}
-        <div className="mt-8 flex flex-col items-center gap-3.5 text-sm">
-          <Link href="/portal-ortu/login" className="group flex items-center gap-1 text-[#247451] font-bold hover:text-[#12372a] transition-colors">
-            Masuk Portal Orang Tua <ChevronRight aria-hidden className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-          </Link>
-          <Link href="/" className="flex items-center gap-1.5 text-[#66736c] hover:text-[#12372a] transition-colors text-xs font-semibold">
-            <ArrowLeft aria-hidden className="h-3.5 w-3.5" /> Kembali ke Beranda
-          </Link>
-        </div>
-      </div>
-    </main>
+        <button type="submit" disabled={isSubmitting} className={authStyles.submit}>
+          {isSubmitting ? <><Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Memproses...</> : 'Masuk'}
+        </button>
+      </form>
+  )
+}
+
+export default function LoginForm() {
+  return (
+    <AuthShell
+      title="Portal Pengurus"
+      subtitle="Data santri, asrama, akademik, dan keuangan pesantren."
+      switchPrompt="Wali santri?"
+      switchHref="/portal-ortu/login"
+      switchLabel="Masuk di sini"
+    >
+      <StaffLoginForm />
+    </AuthShell>
   )
 }

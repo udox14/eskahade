@@ -17,6 +17,7 @@ const reviewed = {
   '0200_finance_cash_transfers.sql': 'a6c879bd05237e25ca65fe2ba52babc75851d8acde6ff871cc5bee737c96ce46',
   '0201_finance_kas_bank_menu.sql': 'd7b084615146d0930a52508096df7125c21507b6af520f55188bce06c0ec5614',
   '0202_notifications.sql': 'fbca4a06ebd7f24d0e3ecf1cda0ba63dd3f570bf680c5d24c484ff27dd13d83c',
+  '0203_dashboard_home_backfill.sql': '722421e9dbd306410ceb5ec62b2644fe6eab3bd1b844c856ca022a15be1f4dcd',
 };
 
 function validateMigrationChanges(changes) {

@@ -109,7 +109,7 @@ export function KitabStep({
       </div>
 
       {showFooter && (
-        <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+        <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[var(--sab)] backdrop-blur">
           <button
             onClick={onNext}
             disabled={selectedCount === 0}

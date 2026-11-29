@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
@@ -15,8 +16,20 @@ interface BottomNavProps {
   menuOpen: boolean
 }
 
+/** Slot order in the bar: two items, the Menu button in the middle, two items. */
+const MENU_SLOT = 2
+
+/**
+ * Bottom navigation bar (mobile only), attached to the bottom edge.
+ * A soft green pill behind the icon slides with a gentle spring to the active
+ * slot and the active icon pops. The pill moves on tap (optimistic) so the bar
+ * responds before the next page has finished loading.
+ */
 export function BottomNav({ fiturAkses, globalEnabled, userShowBottomNav, onOpenMenu, menuOpen }: BottomNavProps) {
   const pathname = usePathname()
+  const [pendingSlot, setPendingSlot] = useState<number | null>(null)
+  useEffect(() => setPendingSlot(null), [pathname])
+
   if (!globalEnabled || !userShowBottomNav) return null
 
   const navItems = fiturAkses
@@ -28,34 +41,72 @@ export function BottomNav({ fiturAkses, globalEnabled, userShowBottomNav, onOpen
     .sort((a, b) => b.href.length - a.href.length)
     .find(item => pathname === item.href || pathname.startsWith(item.href + '/'))
     ?.href
-  const menuActive = pathname === '/dashboard' || (pathname.startsWith('/dashboard') && !activeHref)
   const midIndex = Math.ceil(navItems.length / 2)
-  const leftItems = navItems.slice(0, midIndex)
-  const rightItems = navItems.slice(midIndex)
+  const slots: (FiturAkses | 'menu' | null)[] = [
+    navItems.slice(0, midIndex)[0] ?? null,
+    navItems.slice(0, midIndex)[1] ?? null,
+    'menu',
+    navItems.slice(midIndex)[0] ?? null,
+    navItems.slice(midIndex)[1] ?? null,
+  ]
 
-  const renderNavItem = (item: FiturAkses) => {
-    const Icon = getIcon(item.icon)
-    const active = activeHref === item.href
+  const routeSlot = activeHref ? slots.findIndex(s => s !== 'menu' && s?.href === activeHref) : -1
+  const currentSlot = menuOpen ? MENU_SLOT : pendingSlot ?? (routeSlot >= 0 ? routeSlot : MENU_SLOT)
+
+  const itemClass =
+    'group relative z-10 flex h-full w-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl outline-none transition-transform duration-150 active:scale-90 focus-visible:ring-2 focus-visible:ring-[#0e2a20]/30 motion-reduce:transition-none'
+
+  const renderSlot = (slot: FiturAkses | 'menu' | null, index: number) => {
+    if (!slot) return <div key={index} />
+    const active = currentSlot === index
+    const isMenu = slot === 'menu'
+    const Icon = isMenu ? MenuList : getIcon(slot.icon)
+    const label = isMenu ? 'Menu' : getMenuTitle(slot.title)
+
+    const content = (
+      <>
+        <Icon
+          aria-hidden="true"
+          weight={isMenu ? 'bold' : undefined}
+          className={cn(
+            'h-[22px] w-[22px] transition-colors duration-300',
+            active ? 'text-[var(--accent-ink)] nav-icon-pop' : 'text-[#8a948f] group-hover:text-[var(--accent-ink)]'
+          )}
+        />
+        <span className={cn(
+          'max-w-full truncate px-1 text-[10.5px] leading-3 transition-colors duration-300',
+          active ? 'font-semibold text-[var(--accent-ink)]' : 'font-medium text-[#6b7670]'
+        )}>
+          {label}
+        </span>
+      </>
+    )
+
+    if (isMenu) {
+      return (
+        <button
+          key={index}
+          type="button"
+          onClick={onOpenMenu}
+          aria-label="Buka menu"
+          aria-haspopup="dialog"
+          aria-expanded={menuOpen}
+          className={itemClass}
+        >
+          {content}
+        </button>
+      )
+    }
     return (
       <Link
-        key={item.href}
-        href={item.href}
+        key={slot.href}
+        href={slot.href}
         prefetch
-        aria-current={active ? 'page' : undefined}
-        className="group flex h-full min-w-0 w-full flex-col items-center justify-center gap-0.5 px-1 text-[#66736c] transition duration-200 active:scale-95 motion-reduce:transition-none"
+        onClick={() => setPendingSlot(index)}
+        aria-current={activeHref === slot.href ? 'page' : undefined}
+        className={itemClass}
       >
-        <span className={cn(
-          'flex h-8 w-10 items-center justify-center rounded-xl transition-colors',
-          active ? 'bg-[#eaf3e9] text-[#12372a]' : 'text-[#89928d] group-hover:bg-[#f5f2eb] group-hover:text-[#34483c]'
-        )}>
-          <Icon className="h-5 w-5" aria-hidden="true" />
-        </span>
-        <span className={cn(
-          'max-w-full truncate px-1 text-[10px] font-semibold leading-3',
-          active ? 'text-[#12372a]' : 'text-[#66736c]'
-        )}>
-          {getMenuTitle(item.title)}
-        </span>
+        {content}
       </Link>
     )
   }
@@ -63,31 +114,22 @@ export function BottomNav({ fiturAkses, globalEnabled, userShowBottomNav, onOpen
   return (
     <nav
       aria-label="Navigasi bawah"
-      className="no-print fixed inset-x-0 bottom-0 z-40 h-[calc(4rem+env(safe-area-inset-bottom))] border-t border-[#ddd4c3] bg-[#fffdf8]/95 backdrop-blur-md md:hidden"
+      style={{ fontFamily: '"Plus Jakarta Sans", Arial, sans-serif' }}
+      className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-[#eef0ee] bg-white/90 pb-[var(--sab)] backdrop-blur-xl md:hidden"
     >
-      <div className="mx-auto grid h-16 max-w-lg grid-cols-5 px-2">
-        <div className="flex min-w-0 items-center justify-center">{leftItems[0] && renderNavItem(leftItems[0])}</div>
-        <div className="flex min-w-0 items-center justify-center">{leftItems[1] && renderNavItem(leftItems[1])}</div>
-        <div className="flex min-w-0 items-center justify-center">
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            aria-label="Buka menu"
-            aria-haspopup="dialog"
-            aria-expanded={menuOpen}
-            className="group flex h-full w-full flex-col items-center justify-center gap-0.5 text-[#66736c] transition duration-200 active:scale-95 motion-reduce:transition-none"
-          >
-            <span className={cn(
-              'flex h-8 w-10 items-center justify-center rounded-xl transition-colors',
-              menuActive ? 'bg-[#12372a] text-white' : 'text-[#89928d] group-hover:bg-[#f5f2eb] group-hover:text-[#12372a]'
-            )}>
-              <MenuList className="h-5 w-5" weight="bold" aria-hidden="true" />
-            </span>
-            <span className={cn('text-[10px] font-bold leading-3', menuActive ? 'text-[#12372a]' : 'text-[#66736c]')}>Menu</span>
-          </button>
-        </div>
-        <div className="flex min-w-0 items-center justify-center">{rightItems[0] && renderNavItem(rightItems[0])}</div>
-        <div className="flex min-w-0 items-center justify-center">{rightItems[1] && renderNavItem(rightItems[1])}</div>
+      <div className="relative mx-auto grid h-[60px] max-w-lg grid-cols-5 px-2">
+        {/* Sliding indicator: a pill centred behind the active icon */}
+        <span
+          aria-hidden="true"
+          className="nav-indicator pointer-events-none absolute inset-y-[6px] left-2 flex justify-center px-1"
+          style={{
+            width: 'calc((100% - 1rem) / 5)',
+            transform: `translateX(${currentSlot * 100}%)`,
+          }}
+        >
+          <span className="h-full w-full max-w-[72px] rounded-2xl bg-[var(--accent-soft)]" />
+        </span>
+        {slots.map(renderSlot)}
       </div>
     </nav>
   )

@@ -128,7 +128,7 @@ export function BottomSheet({
         <div
           ref={contentRef}
           className={`overflow-y-auto flex-1 p-5 sm:p-6 ${
-            !footer ? 'pb-[max(env(safe-area-inset-bottom),1.5rem)]' : ''
+            !footer ? 'pb-[max(var(--sab),1.5rem)]' : ''
           } ${contentClassName}`}
         >
           {children}
@@ -136,7 +136,7 @@ export function BottomSheet({
 
         {/* Footer (Optional Sticky Bottom Bar) */}
         {footer && (
-          <div className={`p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xs flex gap-2.5 shrink-0 pb-[max(env(safe-area-inset-bottom),1rem)] ${footerClassName}`}>
+          <div className={`p-4 sm:p-5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur-xs flex gap-2.5 shrink-0 pb-[max(var(--sab),1rem)] ${footerClassName}`}>
             {footer}
           </div>
         )}

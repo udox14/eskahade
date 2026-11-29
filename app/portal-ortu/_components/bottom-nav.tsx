@@ -30,7 +30,7 @@ export function BottomNav() {
   const activeIndex = tappedIndex ?? routeIndex
 
   return (
-    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1">
+    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] pb-[max(var(--sab),0.5rem)] pt-1">
       <div className="relative grid grid-cols-5 px-1.5">
         {/* Pil sorotan tunggal yang meluncur antar tab */}
         {activeIndex >= 0 && (

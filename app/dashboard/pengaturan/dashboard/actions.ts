@@ -24,17 +24,18 @@ function contrast(hexA: string, hexB: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
-export async function saveDashboardTicker(input: { text: string; backgroundColor: string; textColor: string }) {
+export async function saveDashboardTicker(input: { text: string; backgroundColor: string; textColor: string; followTheme: boolean }) {
   const session = await assertAdmin()
   if (typeof input.text !== 'string' || input.text.length > 500) throw new Error('Teks maksimal 500 karakter.')
   if (!/^#[0-9a-f]{6}$/i.test(input.backgroundColor) || !/^#[0-9a-f]{6}$/i.test(input.textColor)) {
     throw new Error('Warna tidak valid.')
   }
-  if (input.text.trim() && contrast(input.backgroundColor, input.textColor) < 4.5) {
+  // Warna tema sudah memenuhi kontras; cek hanya untuk warna kustom.
+  if (!input.followTheme && input.text.trim() && contrast(input.backgroundColor, input.textColor) < 4.5) {
     throw new Error('Kontras warna teks dan latar harus memenuhi WCAG AA.')
   }
   const before = (await getDashboardAppearance()).ticker
-  const after = parseTickerConfig(JSON.stringify({ ...input, text: input.text.trim() }))
+  const after = parseTickerConfig(JSON.stringify({ ...input, text: input.text.trim(), followTheme: input.followTheme === true }))
   await execute(
     "INSERT INTO app_settings (key, value, updated_at) VALUES ('dashboard_ticker', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
     [JSON.stringify(after)]

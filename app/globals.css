@@ -326,31 +326,32 @@ body {
   }
 }
 
-/* Staff application theme: keeps the dashboard's forest and cream palette
-   within the staff shell. Public pages and the parent portal remain scoped
-   to their own themes, and print output keeps the default token values. */
+/* Staff application theme: white surfaces on a faint green-grey canvas with a
+   forest-green brand, matching the landing page and dashboard home. Public
+   pages and the parent portal remain scoped to their own themes, and print
+   output keeps the default token values. */
 @media screen {
   .staff-app {
-    --staff-canvas: #f7f1e5;
-    --staff-surface: #fffdf8;
-    --staff-ink: #1c2923;
-    --staff-muted: #66736c;
-    --staff-line: #e4ddcf;
+    --staff-canvas: #f6f8f7;
+    --staff-surface: #ffffff;
+    --staff-ink: #14211b;
+    --staff-muted: #6b7670;
+    --staff-line: #e3e8e5;
     --staff-brand: #247451;
-    --staff-brand-deep: #12372a;
+    --staff-brand-deep: #0e2a20;
 
     --color-white: var(--staff-surface);
     --color-slate-50: var(--staff-canvas);
-    --color-slate-100: #efe7d8;
+    --color-slate-100: #eef2f0;
     --color-slate-200: var(--staff-line);
-    --color-slate-300: #ddd4c3;
-    --color-slate-400: #68756d;
+    --color-slate-300: #cfd8d3;
+    --color-slate-400: #7d8882;
     --color-slate-500: var(--staff-muted);
-    --color-slate-600: #4f665a;
-    --color-slate-700: #34483c;
+    --color-slate-600: #4d5a53;
+    --color-slate-700: #33413a;
     --color-slate-800: var(--staff-ink);
     --color-slate-900: var(--staff-brand-deep);
-    --color-slate-950: #09251c;
+    --color-slate-950: #07160f;
 
     --color-gray-50: var(--color-slate-50);
     --color-gray-100: var(--color-slate-100);
@@ -375,8 +376,8 @@ body {
     --color-zinc-900: var(--color-slate-900);
     --color-zinc-950: var(--color-slate-950);
 
-    --color-emerald-50: #eaf3e9;
-    --color-emerald-100: #dcecdf;
+    --color-emerald-50: #e8f3ec;
+    --color-emerald-100: #d7ebdf;
     --color-emerald-200: #c9d8ce;
     --color-emerald-300: #9ab5a2;
     --color-emerald-400: #4f946e;
@@ -533,4 +534,129 @@ body {
   img {
     max-width: 100% !important;
   }
+}
+
+/* ── PAGE TRANSITIONS: landing <-> login (View Transitions API) ──
+   Shared elements (photo, brand, title) morph between pages; the login
+   sheet slides up from the bottom on enter and back down on exit. */
+::view-transition-group(*) {
+  animation-duration: 0.55s;
+  animation-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.3s;
+}
+
+/* Login sheet: rises from the bottom, sinks back on return. */
+@keyframes vt-sheet-up   { from { transform: translateY(100%); } }
+@keyframes vt-sheet-down { to   { transform: translateY(100%); } }
+::view-transition-new(auth-sheet):only-child {
+  animation: vt-sheet-up 0.55s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+::view-transition-old(auth-sheet):only-child {
+  animation: vt-sheet-down 0.5s cubic-bezier(0.55, 0, 0.35, 1) both;
+}
+
+/* Landing buttons: drop away as the sheet rises, return after it sinks. */
+@keyframes vt-fade-down { to   { opacity: 0; transform: translateY(24px); } }
+@keyframes vt-fade-up   { from { opacity: 0; transform: translateY(24px); } }
+::view-transition-old(landing-actions):only-child {
+  animation: vt-fade-down 0.3s cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(landing-actions):only-child {
+  animation: vt-fade-up 0.45s cubic-bezier(0.32, 0.72, 0, 1) 0.12s both;
+}
+
+/* Title: keep text crisp while it moves; cross-fade old/new wording. */
+::view-transition-old(auth-title),
+::view-transition-new(auth-title) {
+  height: 100%;
+  width: auto;
+  object-fit: none;
+  object-position: left top;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ── BOTTOM NAV: sliding indicator + icon pop ───────────────────── */
+.nav-indicator {
+  transition: transform 0.5s cubic-bezier(0.34, 1.36, 0.64, 1);
+  will-change: transform;
+}
+@keyframes nav-icon-pop {
+  0%   { transform: scale(0.82); }
+  55%  { transform: scale(1.14); }
+  100% { transform: scale(1); }
+}
+.nav-icon-pop { animation: nav-icon-pop 0.42s cubic-bezier(0.34, 1.36, 0.64, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator { transition: none; }
+  .nav-icon-pop { animation: none; }
+}
+
+/* ── NOTIFICATION PANEL: sheet (mobile) / popover (desktop) ──────── */
+@keyframes notif-sheet-in  { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes notif-sheet-out { from { transform: translateY(0); } to { transform: translateY(100%); } }
+@keyframes notif-pop-in  { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes notif-pop-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+@keyframes notif-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes notif-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.notif-sheet-in  { animation: notif-sheet-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.notif-sheet-out { animation: notif-sheet-out 0.22s cubic-bezier(0.4, 0, 1, 1) both; }
+.notif-fade-in   { animation: notif-fade-in 0.3s ease-out both; }
+.notif-fade-out  { animation: notif-fade-out 0.22s ease-in both; }
+@media (min-width: 768px) {
+  .notif-sheet-in  { animation: notif-pop-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both; transform-origin: top right; }
+  .notif-sheet-out { animation: notif-pop-out 0.16s ease-in both; transform-origin: top right; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notif-sheet-in, .notif-sheet-out, .notif-fade-in, .notif-fade-out { animation: none; }
+}
+
+/* ── ACCENT: follows the sidebar colour choice (localStorage "app-theme") ──
+   Set on <html data-accent> by a head script and by the sidebar theme picker.
+   Used by the dashboard shortcuts, the Menu sheet and the bottom nav. */
+:root {
+  --accent-soft: #e8f3ec;
+  --accent-soft-hover: #d7ebdf;
+  --accent-ink: #0e2a20;
+  --accent-solid: #0e2a20;
+}
+[data-accent="blue"] {
+  --accent-soft: #e7eef5;
+  --accent-soft-hover: #d6e2ee;
+  --accent-ink: #2b4761;
+  --accent-solid: #344f68;
+}
+[data-accent="purple"] {
+  --accent-soft: #efeaf4;
+  --accent-soft-hover: #e2d9eb;
+  --accent-ink: #45375a;
+  --accent-solid: #4d3e5b;
+}
+[data-accent="rose"] {
+  --accent-soft: #f5e9ed;
+  --accent-soft-hover: #ecdae0;
+  --accent-ink: #5a3b46;
+  --accent-solid: #5a3b46;
+}
+[data-accent="slate"] {
+  --accent-soft: #eceff2;
+  --accent-soft-hover: #dee3e8;
+  --accent-ink: #3b444e;
+  --accent-solid: #454e59;
+}
+
+/* ── SAFE AREA (status bar / gesture bar) ─────────────────────────
+   Browser & PWA: env(safe-area-inset-*) (needs viewport-fit=cover).
+   APK (Capacitor 8 SystemBars, insetsHandling "css"): older WebViews get
+   --safe-area-inset-* injected instead. Take whichever is larger. */
+:root {
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }

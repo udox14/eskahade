@@ -90,7 +90,7 @@ export function BayarSheet({ open, onClose, ...rest }: BayarProps & { open: bool
   return (
     <div className="fixed inset-0 z-50 flex items-end xl:hidden">
       <div className="absolute inset-0 bg-black/40 animate-in fade-in" onClick={onClose} />
-      <div className="relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-2xl animate-in slide-in-from-bottom duration-300">
+      <div className="relative z-10 max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 pb-[calc(var(--sab)+1rem)] shadow-2xl animate-in slide-in-from-bottom duration-300">
         <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-200" />
         <div className="mb-3 flex items-center justify-between">
           <h2 className="flex items-center gap-2 font-bold text-slate-800">

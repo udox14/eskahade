@@ -3,6 +3,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
 import { VersionWatcher } from '@/components/version-watcher'
+import { PageTransitionReady } from '@/components/shared/page-transition'
+import { SystemBarsSync } from '@/components/native/system-bars-sync'
 import { PwaInstallPrompt } from '@/components/pwa-install-prompt'
 import { NativePushRuntime } from '@/components/native/native-push-runtime'
 
@@ -13,7 +15,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "ESKAHADE",
   },
   formatDetection: { telephone: false },
@@ -48,8 +50,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id">
+    <html lang="id" suppressHydrationWarning>
       <head>
+        {/* Warna aksen pilihan pengguna (tema sidebar) dipasang sebelum render pertama agar tidak berkedip. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('app-theme');if(t)document.documentElement.dataset.accent=t}catch(e){}" }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -99,6 +103,8 @@ export default function RootLayout({
         {children}
         <Toaster position="top-center" richColors />
         <VersionWatcher />
+        <PageTransitionReady />
+        <SystemBarsSync />
         <PwaInstallPrompt />
         <NativePushRuntime />
       </body>

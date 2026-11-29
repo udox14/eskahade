@@ -4,7 +4,6 @@ import { findLoginAccount, type LoginUserRow } from '@/lib/auth/login-account'
 import { verifyPassword } from '@/lib/auth/password'
 import { setSession, clearSession } from '@/lib/auth/session'
 import { getRequestAuditContext, logActivity } from '@/lib/activity-log'
-import { redirect } from 'next/navigation'
 
 export async function login(formData: FormData) {
   const email = formData.get('email') as string
@@ -129,6 +128,7 @@ export async function login(formData: FormData) {
     requestInfo,
   })
 
-  console.log('[LOGIN] Step 5: redirecting to /dashboard')
-  redirect('/dashboard')
+  // Client plays the exit animation, then navigates to /dashboard.
+  console.log('[LOGIN] Step 5: login ok')
+  return { ok: true as const }
 }

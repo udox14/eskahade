@@ -1,29 +1,14 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { getProfilData, updateProfil, updatePassword, uploadAvatar, toggleShowBottomNav } from './actions'
+import { signOut } from '@/components/layout/actions'
 import { compressImageFile } from '@/lib/image/compress-client'
+import { ROLE_LABEL as MENU_ROLE_LABEL } from '@/lib/menu/role-label'
 import {
-  User, Camera, Save, Lock, Phone, Mail, Shield,
-  Loader2, CheckCircle, Eye, EyeOff, Building2, Smartphone
+  Camera, ChevronDown, Eye, EyeOff, Building2, KeyRound, Loader2, LogOut, Mail, Phone, Smartphone, UserRound,
 } from 'lucide-react'
-
-const ROLE_LABEL: Record<string, string> = {
-  admin: 'Administrator', wali_kelas: 'Wali Kelas', pengurus_asrama: 'Pengurus Asrama',
-  akademik: 'Akademik', keamanan: 'Keamanan', dewan_santri: 'Dewan Santri', guru: 'Guru', bendahara: 'Bendahara',
-  pimpinan: 'Pimpinan',
-}
-const ROLE_COLOR: Record<string, string> = {
-  admin: 'bg-red-100 text-red-700 border-red-200',
-  pengurus_asrama: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-  keamanan: 'bg-blue-100 text-blue-700 border-blue-200',
-  akademik: 'bg-purple-100 text-purple-700 border-purple-200',
-  wali_kelas: 'bg-amber-100 text-amber-700 border-amber-200',
-  dewan_santri: 'bg-teal-100 text-teal-700 border-teal-200',
-  guru: 'bg-indigo-100 text-indigo-700 border-indigo-200',
-  bendahara: 'bg-orange-100 text-orange-700 border-orange-200',
-  pimpinan: 'bg-indigo-100 text-indigo-700 border-indigo-200',
-}
 
 type ProfilData = {
   id: string
@@ -36,13 +21,28 @@ type ProfilData = {
   show_bottomnav: number | null
 }
 
-function Toast({ msg, type }: { msg: string; type: 'success' | 'error' }) {
+const FONT = { fontFamily: '"Plus Jakarta Sans", Arial, sans-serif' }
+
+const roleLabel = (role: string) =>
+  (MENU_ROLE_LABEL as Record<string, string>)[role] ?? role.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+
+const inputClass =
+  'mt-1.5 h-12 w-full rounded-xl border border-[#e3e7e5] bg-[#f5f7f6] px-4 text-[15px] text-[#14211b] outline-none transition placeholder:text-[#a3aca7] focus:border-[#0e2a20] focus:bg-white focus:ring-4 focus:ring-[#0e2a20]/10 disabled:cursor-not-allowed disabled:text-[#8a948f]'
+const labelClass = 'block text-[13px] font-semibold text-[#0e2a20]'
+const primaryBtn =
+  'flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#0e2a20] text-[14.5px] font-bold text-white transition hover:bg-[#143a2c] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40'
+
+function Section({ title, icon: Icon, children }: { title: string; icon: typeof UserRound; children: React.ReactNode }) {
   return (
-    <div className={`fixed top-4 right-4 z-[999] flex items-center gap-2 px-4 py-3 rounded-xl shadow-sm text-sm font-semibold ${
-      type === 'success' ? 'bg-emerald-600 text-white' : 'bg-red-600 text-white'
-    }`}>
-      {type === 'success' ? <CheckCircle className="w-4 h-4" /> : '⚠️'} {msg}
-    </div>
+    <section className="rounded-3xl border border-[#eef0ee] bg-white p-5 sm:p-6">
+      <h2 className="mb-4 flex items-center gap-2.5 text-[15px] font-extrabold text-[#0e2a20]">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#e8f3ec] text-[#0e2a20]">
+          <Icon className="h-4 w-4" />
+        </span>
+        {title}
+      </h2>
+      {children}
+    </section>
   )
 }
 
@@ -50,14 +50,15 @@ export default function ProfilPage() {
   const [profil, setProfil] = useState<ProfilData | null>(null)
   const [loading, setLoading] = useState(true)
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [avatarFailed, setAvatarFailed] = useState(false)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null)
 
   const [nama, setNama] = useState('')
   const [phone, setPhone] = useState('')
   const [savingInfo, setSavingInfo] = useState(false)
 
+  const [pwOpen, setPwOpen] = useState(false)
   const [pwCurrent, setPwCurrent] = useState('')
   const [pwNew, setPwNew] = useState('')
   const [pwConfirm, setPwConfirm] = useState('')
@@ -65,11 +66,6 @@ export default function ProfilPage() {
   const [showPw, setShowPw] = useState(false)
   const [showBottomNav, setShowBottomNav] = useState(true)
   const [togglingNav, setTogglingNav] = useState(false)
-
-  const showToast = (msg: string, type: 'success' | 'error') => {
-    setToast({ msg, type })
-    setTimeout(() => setToast(null), 3000)
-  }
 
   useEffect(() => {
     getProfilData().then(data => {
@@ -85,8 +81,8 @@ export default function ProfilPage() {
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    if (!file.type.startsWith('image/')) { showToast('File harus berupa gambar', 'error'); return }
-    if (file.size > 10 * 1024 * 1024) { showToast('Ukuran file maksimal 10MB', 'error'); return }
+    if (!file.type.startsWith('image/')) { toast.error('File harus berupa gambar'); return }
+    if (file.size > 10 * 1024 * 1024) { toast.error('Ukuran file maksimal 10MB'); return }
 
     setUploadingAvatar(true)
     try {
@@ -96,11 +92,12 @@ export default function ProfilPage() {
         quality: 0.78,
         mimeType: 'image/jpeg',
       })
+      setAvatarFailed(false)
       setAvatarPreview(compressedBase64)
 
       const compressedBlob = await fetch(compressedBase64).then(res => res.blob())
       if (compressedBlob.size > 2 * 1024 * 1024) {
-        showToast('Foto masih terlalu besar setelah dikompres', 'error')
+        toast.error('Foto masih terlalu besar setelah dikompres')
         setAvatarPreview(profil?.avatar_url || null)
         return
       }
@@ -109,16 +106,16 @@ export default function ProfilPage() {
       fd.append('file', compressedBlob, 'avatar.jpg')
       const res = await uploadAvatar(fd)
       if ('error' in res) {
-        showToast(res.error as string, 'error')
+        toast.error(res.error as string)
         setAvatarPreview(profil?.avatar_url || null)
         return
       }
 
-      showToast('Foto profil diperbarui!', 'success')
+      toast.success('Foto profil diperbarui')
       setProfil(p => p ? { ...p, avatar_url: res.url } : p)
       setAvatarPreview(res.url)
     } catch (error: unknown) {
-      showToast(error instanceof Error ? error.message : 'Gagal memproses foto', 'error')
+      toast.error(error instanceof Error ? error.message : 'Gagal memproses foto')
       setAvatarPreview(profil?.avatar_url || null)
     } finally {
       setUploadingAvatar(false)
@@ -130,183 +127,229 @@ export default function ProfilPage() {
     setSavingInfo(true)
     const res = await updateProfil({ full_name: nama, phone })
     setSavingInfo(false)
-    if ('error' in res) { showToast(res.error as string, 'error'); return }
-    showToast('Profil berhasil disimpan!', 'success')
+    if ('error' in res) { toast.error(res.error as string); return }
+    toast.success('Profil berhasil disimpan')
     setProfil(p => p ? { ...p, full_name: nama, phone } : p)
   }
 
   const handleChangePassword = async () => {
-    if (!pwCurrent || !pwNew || !pwConfirm) { showToast('Semua field harus diisi', 'error'); return }
+    if (!pwCurrent || !pwNew || !pwConfirm) { toast.error('Semua kolom kata sandi harus diisi'); return }
     setSavingPw(true)
     const res = await updatePassword({ current: pwCurrent, new: pwNew, confirm: pwConfirm })
     setSavingPw(false)
-    if ('error' in res) { showToast(res.error as string, 'error'); return }
-    showToast('Password berhasil diubah!', 'success')
-    setPwCurrent(''); setPwNew(''); setPwConfirm('')
+    if ('error' in res) { toast.error(res.error as string); return }
+    toast.success('Kata sandi berhasil diubah')
+    setPwCurrent(''); setPwNew(''); setPwConfirm(''); setPwOpen(false)
+  }
+
+  const toggleNav = async () => {
+    const next = !showBottomNav
+    setTogglingNav(true)
+    setShowBottomNav(next)
+    await toggleShowBottomNav(next)
+    setTogglingNav(false)
+    toast.success(`Navigasi bawah ${next ? 'diaktifkan' : 'dinonaktifkan'}`)
   }
 
   const initials = (profil?.full_name || '?').split(' ').map((n: string) => n[0]).slice(0, 2).join('').toUpperCase()
-  const profileRole = profil?.role || ''
   const pwStrength = pwNew.length === 0 ? 0 : pwNew.length < 6 ? 1 : pwNew.length < 10 ? 2 : 3
+  const infoDirty = !!profil && (nama !== (profil.full_name || '') || phone !== (profil.phone || ''))
+  const showPhoto = avatarPreview && !avatarFailed
 
-  if (loading) return <div className="flex h-64 items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-slate-400" /></div>
+  if (loading) {
+    return <div className="flex h-64 items-center justify-center"><Loader2 className="h-7 w-7 animate-spin text-[#8a948f]" /></div>
+  }
 
   return (
-    <>
-      {toast && <Toast msg={toast.msg} type={toast.type} />}
-      <div className="max-w-xl mx-auto space-y-5 pb-20">
+    <div style={FONT} className="mx-auto max-w-5xl text-[#14211b]">
+      <div className="grid gap-5 lg:grid-cols-[320px_1fr] lg:items-start lg:gap-6">
 
-        {/* KARTU IDENTITAS */}
-        <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
-          <div className="h-20 bg-gradient-to-r from-slate-800 via-slate-700 to-slate-800 relative">
-            <div className="absolute inset-0 opacity-10" style={{ backgroundImage: 'repeating-linear-gradient(45deg,white 0,white 1px,transparent 0,transparent 50%)', backgroundSize: '8px 8px' }} />
-          </div>
-          <div className="px-5 pb-5 -mt-10">
-            <div className="flex items-end justify-between">
-              <div className="relative">
-                <div className="w-20 h-20 rounded-full border-4 border-white shadow-sm overflow-hidden bg-gradient-to-br from-emerald-600 to-emerald-900 flex items-center justify-center">
-                  {avatarPreview
-                    ? <img src={avatarPreview} alt="Avatar" className="w-full h-full object-cover" />
-                    : <span className="text-white text-xl font-black">{initials}</span>
-                  }
-                  {uploadingAvatar && (
-                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center rounded-full">
-                      <Loader2 className="w-5 h-5 text-white animate-spin" />
-                    </div>
-                  )}
+        {/* ── IDENTITAS ── */}
+        <aside className="flex flex-col items-center rounded-3xl border border-[#eef0ee] bg-white px-6 pb-6 pt-8 text-center lg:sticky lg:top-6">
+          <div className="relative">
+            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full bg-[#0e2a20] ring-4 ring-[#e8f3ec]">
+              {showPhoto ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={avatarPreview}
+                  alt=""
+                  ref={img => { if (img && img.complete && img.naturalWidth === 0) setAvatarFailed(true) }}
+                  onError={() => setAvatarFailed(true)}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-[34px] font-extrabold text-white">{initials}</span>
+              )}
+              {uploadingAvatar && (
+                <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/55">
+                  <Loader2 className="h-6 w-6 animate-spin text-white" />
                 </div>
-                <button onClick={() => fileRef.current?.click()}
-                  className="absolute -bottom-0.5 -right-0.5 w-7 h-7 bg-emerald-600 hover:bg-emerald-700 text-white rounded-full flex items-center justify-center shadow border-2 border-white transition-colors">
-                  <Camera className="w-3 h-3" />
-                </button>
-                <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarChange} />
-              </div>
-              <div className="mb-1">
-                <span className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full border ${ROLE_COLOR[profileRole] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                  <Shield className="w-3 h-3" />{ROLE_LABEL[profileRole] || profileRole}
-                </span>
-              </div>
-            </div>
-            <div className="mt-2.5">
-              <h2 className="text-lg font-black text-slate-800">{profil?.full_name || '—'}</h2>
-              <p className="text-xs text-slate-500 flex items-center gap-1 mt-0.5"><Mail className="w-3 h-3" />{profil?.email}</p>
-              {profil?.asrama_binaan && (
-                <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1 mt-1"><Building2 className="w-3 h-3" />{profil.asrama_binaan}</p>
               )}
             </div>
-          </div>
-        </div>
-
-        {/* INFORMASI AKUN */}
-        <div className="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
-          <h3 className="text-sm font-black text-slate-600 uppercase tracking-wide flex items-center gap-2">
-            <User className="w-4 h-4 text-emerald-600" /> Informasi Akun
-          </h3>
-          <div className="space-y-3">
-            <div>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">Nama Lengkap</label>
-              <input value={nama} onChange={e => setNama(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-                placeholder="Nama lengkap" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-500 block mb-1">Email</label>
-              <input value={profil?.email || ''} disabled
-                className="w-full border border-slate-100 rounded-xl px-3.5 py-2.5 text-sm bg-slate-50 text-slate-400 cursor-not-allowed" />
-              <p className="text-[10px] text-slate-400 mt-1">Email tidak dapat diubah</p>
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-500 block mb-1 flex items-center gap-1"><Phone className="w-3 h-3" />No. HP / WhatsApp</label>
-              <input value={phone} onChange={e => setPhone(e.target.value)}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all"
-                placeholder="08xxxxxxxxxx" type="tel" />
-            </div>
-          </div>
-          <button onClick={handleSaveInfo} disabled={savingInfo}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors">
-            {savingInfo ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            Simpan Perubahan
-          </button>
-        </div>
-
-        {/* TAMPILAN */}
-        <div className="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
-          <h3 className="text-sm font-black text-slate-600 uppercase tracking-wide flex items-center gap-2">
-            <Smartphone className="w-4 h-4 text-blue-500" /> Tampilan
-          </h3>
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-slate-700">Bottom Navigation Bar</p>
-              <p className="text-xs text-slate-400 mt-0.5">Tampilkan navigasi bawah saat menggunakan HP</p>
-            </div>
             <button
-              onClick={async () => {
-                const next = !showBottomNav
-                setTogglingNav(true)
-                setShowBottomNav(next)
-                await toggleShowBottomNav(next)
-                setTogglingNav(false)
-                showToast(`Bottom nav ${next ? 'diaktifkan' : 'dinonaktifkan'}`, 'success')
-              }}
-              disabled={togglingNav}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:opacity-50 ${
-                showBottomNav ? 'bg-emerald-500' : 'bg-slate-200'
-              }`}
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadingAvatar}
+              aria-label="Ganti foto profil"
+              className="absolute bottom-0.5 right-0.5 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#0e2a20] shadow-md ring-1 ring-[#e3e7e5] transition hover:bg-[#f3f6f4] active:scale-95 disabled:opacity-60"
             >
-              <span className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
-                showBottomNav ? 'translate-x-5' : 'translate-x-0'
-              }`} />
+              <Camera className="h-4 w-4" />
             </button>
+            <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={handleAvatarChange} />
           </div>
-        </div>
 
-        {/* GANTI PASSWORD */}
-        <div className="bg-white rounded-2xl border shadow-sm p-5 space-y-4">
-          <h3 className="text-sm font-black text-slate-600 uppercase tracking-wide flex items-center gap-2">
-            <Lock className="w-4 h-4 text-amber-500" /> Ganti Password
-          </h3>
-          <div className="space-y-3">
-            {([
-              { label: 'Password Saat Ini', val: pwCurrent, set: setPwCurrent },
-              { label: 'Password Baru', val: pwNew, set: setPwNew },
-              { label: 'Konfirmasi Password Baru', val: pwConfirm, set: setPwConfirm },
-            ] as { label: string; val: string; set: (v: string) => void }[]).map(({ label, val, set }) => (
-              <div key={label}>
-                <label className="text-xs font-semibold text-slate-500 block mb-1">{label}</label>
-                <div className="relative">
-                  <input type={showPw ? 'text' : 'password'} value={val} onChange={e => set(e.target.value)}
-                    className="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-amber-400 focus:border-transparent pr-10 transition-all"
-                    placeholder="••••••••" />
-                  <button type="button" onClick={() => setShowPw(v => !v)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
-                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          <h1 className="mt-4 text-[22px] font-extrabold leading-tight tracking-[-0.02em] text-[#0e2a20]">{profil?.full_name || '—'}</h1>
+          <span className="mt-2 inline-flex rounded-full bg-[#e8f3ec] px-3 py-1 text-[12px] font-bold text-[#0e2a20]">
+            {roleLabel(profil?.role || '')}
+          </span>
+
+          <div className="mt-5 w-full space-y-2 border-t border-[#eef0ee] pt-4 text-left">
+            <p className="flex items-center gap-2.5 text-[13px] text-[#4d5a53]">
+              <Mail className="h-4 w-4 shrink-0 text-[#8a948f]" />
+              <span className="truncate">{profil?.email}</span>
+            </p>
+            {profil?.phone && (
+              <p className="flex items-center gap-2.5 text-[13px] text-[#4d5a53]">
+                <Phone className="h-4 w-4 shrink-0 text-[#8a948f]" />
+                {profil.phone}
+              </p>
+            )}
+            {profil?.asrama_binaan && (
+              <p className="flex items-center gap-2.5 text-[13px] text-[#4d5a53]">
+                <Building2 className="h-4 w-4 shrink-0 text-[#8a948f]" />
+                Asrama {profil.asrama_binaan}
+              </p>
+            )}
+          </div>
+
+          <form action={signOut} className="mt-5 hidden w-full lg:block">
+            <button className="flex h-11 w-full items-center justify-center gap-2 rounded-full text-[14px] font-semibold text-rose-600 transition hover:bg-rose-50">
+              <LogOut className="h-4 w-4" /> Keluar
+            </button>
+          </form>
+        </aside>
+
+        {/* ── PENGATURAN ── */}
+        <div className="space-y-5">
+          <Section title="Informasi akun" icon={UserRound}>
+            <div className="space-y-4">
+              <div>
+                <label htmlFor="profil-nama" className={labelClass}>Nama lengkap</label>
+                <input id="profil-nama" value={nama} onChange={e => setNama(e.target.value)} className={inputClass} placeholder="Nama lengkap" />
+              </div>
+              <div>
+                <label htmlFor="profil-hp" className={labelClass}>No. HP / WhatsApp</label>
+                <input id="profil-hp" value={phone} onChange={e => setPhone(e.target.value)} className={inputClass} placeholder="08xxxxxxxxxx" type="tel" inputMode="tel" />
+              </div>
+              <div>
+                <label htmlFor="profil-email" className={labelClass}>Email</label>
+                <input id="profil-email" value={profil?.email || ''} disabled className={inputClass} />
+                <p className="mt-1.5 text-[12px] text-[#8a948f]">Email dipakai untuk masuk dan tidak dapat diubah.</p>
+              </div>
+              <button onClick={handleSaveInfo} disabled={savingInfo || !infoDirty} className={primaryBtn}>
+                {savingInfo && <Loader2 className="h-4 w-4 animate-spin" />}
+                {infoDirty ? 'Simpan perubahan' : 'Tidak ada perubahan'}
+              </button>
+            </div>
+          </Section>
+
+          <Section title="Keamanan" icon={KeyRound}>
+            <button
+              type="button"
+              onClick={() => setPwOpen(v => !v)}
+              aria-expanded={pwOpen}
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[#f5f7f6] px-4 py-3.5 text-left transition hover:bg-[#eef2f0]"
+            >
+              <span>
+                <span className="block text-[14px] font-semibold text-[#0e2a20]">Ganti kata sandi</span>
+                <span className="mt-0.5 block text-[12.5px] text-[#6b7670]">Gunakan minimal 10 karakter agar lebih aman.</span>
+              </span>
+              <ChevronDown className={`h-5 w-5 shrink-0 text-[#6b7670] transition-transform duration-300 ${pwOpen ? 'rotate-180' : ''}`} />
+            </button>
+
+            <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${pwOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+              <div className="min-w-0 overflow-hidden">
+                <div className="space-y-4 pt-4">
+                  {([
+                    { id: 'pw-current', label: 'Kata sandi saat ini', val: pwCurrent, set: setPwCurrent, auto: 'current-password' },
+                    { id: 'pw-new', label: 'Kata sandi baru', val: pwNew, set: setPwNew, auto: 'new-password' },
+                    { id: 'pw-confirm', label: 'Ulangi kata sandi baru', val: pwConfirm, set: setPwConfirm, auto: 'new-password' },
+                  ]).map(({ id, label, val, set, auto }) => (
+                    <div key={id}>
+                      <label htmlFor={id} className={labelClass}>{label}</label>
+                      <div className="relative">
+                        <input
+                          id={id}
+                          type={showPw ? 'text' : 'password'}
+                          autoComplete={auto}
+                          value={val}
+                          onChange={e => set(e.target.value)}
+                          className={`${inputClass} pr-12`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPw(v => !v)}
+                          aria-label={showPw ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                          className="absolute right-1 top-1/2 mt-[3px] flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-lg text-[#6b7670] transition hover:text-[#0e2a20]"
+                        >
+                          {showPw ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                        </button>
+                      </div>
+                      {id === 'pw-new' && pwNew && (
+                        <div className="mt-2 flex items-center gap-3">
+                          <div className="flex flex-1 gap-1.5">
+                            {[1, 2, 3].map(i => (
+                              <div key={i} className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+                                pwStrength >= i ? (pwStrength === 1 ? 'bg-rose-500' : pwStrength === 2 ? 'bg-amber-500' : 'bg-emerald-600') : 'bg-[#eef2f0]'
+                              }`} />
+                            ))}
+                          </div>
+                          <span className="text-[12px] font-semibold text-[#6b7670]">
+                            {pwStrength === 1 ? 'Lemah' : pwStrength === 2 ? 'Cukup' : 'Kuat'}
+                          </span>
+                        </div>
+                      )}
+                      {id === 'pw-confirm' && pwConfirm && pwConfirm !== pwNew && (
+                        <p className="mt-1.5 text-[12px] font-medium text-rose-600">Kata sandi belum sama.</p>
+                      )}
+                    </div>
+                  ))}
+                  <button onClick={handleChangePassword} disabled={savingPw || !pwCurrent || !pwNew || pwNew !== pwConfirm} className={primaryBtn}>
+                    {savingPw && <Loader2 className="h-4 w-4 animate-spin" />}
+                    Simpan kata sandi baru
                   </button>
                 </div>
               </div>
-            ))}
-            {pwNew && (
-              <div className="space-y-1 pt-1">
-                <div className="flex gap-1.5">
-                  {[1, 2, 3].map(i => (
-                    <div key={i} className={`h-1 flex-1 rounded-full transition-all duration-300 ${
-                      pwStrength >= i ? i === 1 ? 'bg-red-400' : i === 2 ? 'bg-amber-400' : 'bg-emerald-500' : 'bg-slate-100'
-                    }`} />
-                  ))}
-                </div>
-                <p className="text-[10px] text-slate-400">
-                  {pwStrength === 1 ? 'Lemah — tambah karakter' : pwStrength === 2 ? 'Cukup' : 'Kuat ✓'}
-                </p>
-              </div>
-            )}
-          </div>
-          <button onClick={handleChangePassword} disabled={savingPw}
-            className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white py-2.5 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 transition-colors">
-            {savingPw ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
-            Ganti Password
-          </button>
-        </div>
+            </div>
+          </Section>
 
+          <Section title="Tampilan" icon={Smartphone}>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[14px] font-semibold text-[#0e2a20]">Navigasi bawah</p>
+                <p className="mt-0.5 text-[12.5px] text-[#6b7670]">Tampilkan bilah navigasi di bagian bawah layar HP.</p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showBottomNav}
+                aria-label="Navigasi bawah"
+                onClick={toggleNav}
+                disabled={togglingNav}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-50 ${showBottomNav ? 'bg-[#0e2a20]' : 'bg-[#d5dbd8]'}`}
+              >
+                <span className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${showBottomNav ? 'translate-x-6' : 'translate-x-1'}`} />
+              </button>
+            </div>
+          </Section>
+
+          <form action={signOut} className="lg:hidden">
+            <button className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-rose-200 bg-white text-[14.5px] font-bold text-rose-600 transition hover:bg-rose-50 active:scale-[0.99]">
+              <LogOut className="h-4 w-4" /> Keluar dari akun
+            </button>
+          </form>
+        </div>
       </div>
-    </>
+    </div>
   )
 }

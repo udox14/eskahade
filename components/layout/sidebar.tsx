@@ -9,7 +9,7 @@ import {
   CaretDown as ChevronDown,
   X,
   MagnifyingGlass,
-  Palette
+  SquaresFour,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
@@ -53,34 +53,36 @@ type ThemeColor = {
   searchBg: string;
   searchBorder: string;
   searchFocus: string;
+  searchPlaceholder: string;
 };
 
 const PASTEL_LIGHT: ThemeColor = {
-  bg: "bg-[#f7f1e5]",
-  baseText: "text-[#34483c]",
-  borderBase: "border-[#e4ddcf]",
-  logoText: "text-[#12372a]",
-  toggleBtn: "bg-white border-[#ddd4c3] text-[#247451] hover:bg-[#eaf3e9] hover:border-[#9ab5a2]",
-  glowText: "text-[#247451]",
-  activeText: "text-[#12372a]",
-  activeBg: "bg-[#eaf3e9]",
-  activeBorder: "border-[#9ab5a2]",
-  hoverBg: "hover:bg-[#eee7d9]",
-  hoverText: "group-hover:text-[#12372a]",
-  mutedText: "text-[#4f665a]",
-  folderActiveBg: "bg-[#eaf3e9] border-[#c9d8ce]",
-  folderOpenBg: "border-[#c9d8ce]",
-  indicator: "before:bg-[#247451] before:shadow-none",
+  bg: "bg-white",
+  baseText: "text-[#14211b]",
+  borderBase: "border-[#eef0ee]",
+  logoText: "text-[#0e2a20]",
+  toggleBtn: "bg-white border-[#e3e7e5] text-[#0e2a20] hover:bg-[#f3f6f4]",
+  glowText: "text-[#2f8a5f]",
+  activeText: "text-[#0e2a20]",
+  activeBg: "bg-[#e8f3ec]",
+  activeBorder: "border-transparent",
+  hoverBg: "hover:bg-[#f3f6f4]",
+  hoverText: "group-hover:text-[#0e2a20]",
+  mutedText: "text-[#4d5a53]",
+  folderActiveBg: "bg-[#e8f3ec] border-transparent",
+  folderOpenBg: "border-transparent",
+  indicator: "before:bg-[#2f8a5f] before:shadow-none",
   glowBg: "bg-transparent",
-  footerBg: "bg-[#efe7d8] border-[#e4ddcf]",
+  footerBg: "bg-white border-[#eef0ee]",
   footerGlow: "bg-transparent",
-  themeIcon: "text-[#247451]",
-  themeActiveBorder: "border-[#247451]",
-  roleBadge: "bg-white/80 text-[#34483c] border border-[#ddd4c3]",
-  roleLabel: "text-[#66736c]",
-  searchBg: "bg-white/80",
-  searchBorder: "border border-[#ddd4c3]",
-  searchFocus: "focus:bg-white focus:border-[#9ab5a2] focus:ring-1 focus:ring-[#9ab5a2]",
+  themeIcon: "text-[#6b7670]",
+  themeActiveBorder: "border-[#0e2a20]",
+  roleBadge: "bg-[#f3f6f4] text-[#0e2a20]",
+  roleLabel: "text-[#6b7670]",
+  searchBg: "bg-[#f5f7f6]",
+  searchBorder: "border border-[#e3e7e5]",
+  searchFocus: "focus:bg-white focus:border-[#0e2a20] focus:ring-4 focus:ring-[#0e2a20]/10",
+  searchPlaceholder: "placeholder:text-[#a3aca7]",
 };
 
 const DARK_PASTEL_BASE: ThemeColor = {
@@ -104,30 +106,30 @@ const DARK_PASTEL_BASE: ThemeColor = {
   footerGlow: "bg-transparent",
   themeIcon: "text-white/75",
   themeActiveBorder: "border-white",
-  roleBadge: "bg-white/10 text-white border border-white/15",
+  roleBadge: "bg-white/10 text-white",
   roleLabel: "text-white/65",
   searchBg: "bg-white/10",
   searchBorder: "border border-white/15",
   searchFocus: "focus:bg-white/15 focus:border-white/35 focus:ring-1 focus:ring-white/20",
+  searchPlaceholder: "placeholder:text-white/50",
 };
 
 const THEME_COLORS: Record<ThemeKey, ThemeColor> = {
   light: PASTEL_LIGHT,
   emerald: {
     ...DARK_PASTEL_BASE,
-    bg: "bg-[#34463f]",
-    toggleBtn: "bg-[#41564c] border-white/20 text-white hover:bg-[#50675c] hover:border-white/35",
-    activeBg: "bg-[#466153]",
-    activeBorder: "border-[#849a8d]",
-    hoverBg: "hover:bg-[#3e554a]",
-    folderActiveBg: "bg-[#41594d] border-[#72877a]",
-    folderOpenBg: "border-[#81998a]",
-    indicator: "before:bg-[#c4ddcf] before:shadow-none",
-    footerBg: "bg-[#2d3d36] border-white/10",
-    themeActiveBorder: "border-[#d3e1d7]",
-    roleBadge: "bg-[#41564c] text-white border border-[#6e8276]",
-    searchBg: "bg-[#40544a]",
-    searchFocus: "focus:bg-[#465f53] focus:border-[#9cb5a4] focus:ring-1 focus:ring-[#8aa796]/40",
+    bg: "bg-[#0e2a20]",
+    toggleBtn: "bg-[#143a2c] border-white/20 text-white hover:bg-[#1b4736] hover:border-white/35",
+    activeBg: "bg-white/12",
+    hoverBg: "hover:bg-white/[0.07]",
+    folderActiveBg: "bg-white/10 border-transparent",
+    folderOpenBg: "border-transparent",
+    indicator: "before:bg-[#5fbf8c] before:shadow-none",
+    footerBg: "bg-[#0b2219] border-white/10",
+    themeActiveBorder: "border-white",
+    roleBadge: "bg-white/10 text-white",
+    searchBg: "bg-white/[0.07]",
+    searchFocus: "focus:bg-white/10 focus:border-white/30 focus:ring-1 focus:ring-white/20",
   },
   blue: {
     ...DARK_PASTEL_BASE,
@@ -272,7 +274,10 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
   useEffect(() => {
     setMounted(true);
     const savedTheme = localStorage.getItem('app-theme') as ThemeKey;
-    if (savedTheme && THEME_COLORS[savedTheme]) setTheme(savedTheme);
+    if (savedTheme && THEME_COLORS[savedTheme]) {
+      setTheme(savedTheme);
+      document.documentElement.dataset.accent = savedTheme;
+    }
 
     if (!initializedFoldersRef.current) {
       const savedRaw = localStorage.getItem(OPEN_GROUPS_KEY);
@@ -321,6 +326,8 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
   const changeTheme = (newTheme: ThemeKey) => {
     setTheme(newTheme);
     localStorage.setItem('app-theme', newTheme);
+    // Warna aksen ikut berubah di seluruh aplikasi (pintasan, menu, navigasi bawah).
+    document.documentElement.dataset.accent = newTheme;
   };
 
   const toggleFolder = (group: string) => {
@@ -350,30 +357,22 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
     const searching = searchQuery.trim().length > 0;
 
     return (
-      <div className={cn("flex flex-col h-full w-full relative transition-colors duration-500", c.baseText, c.bg)}>
+      <div style={{ fontFamily: '"Plus Jakarta Sans", Arial, sans-serif' }} className={cn("flex flex-col h-full w-full relative transition-colors duration-500", c.baseText, c.bg)}>
 
-        {/* ── LOGO BAR — identitas sidebar ── */}
+        {/* ── HEADER: judul "Layanan" (identitas pesantren ada di halaman, bukan di sini) ── */}
         <div className={cn(
-          "flex items-center justify-start border-b shrink-0 transition-all duration-300 overflow-hidden relative w-full",
-          c.borderBase,
-          collapsed ? "h-14 px-0 justify-center" : "h-14 gap-3 px-4"
+          "flex items-center shrink-0 relative w-full",
+          collapsed ? "h-16 justify-center" : "h-16 px-5"
         )}>
-          <div className={cn("absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-16 h-16 blur-[24px] rounded-full pointer-events-none transition-colors duration-500", c.glowBg)} />
           {collapsed ? (
-            <img src="/logo.png" alt="Logo" className="w-8 h-8 object-contain relative z-10 hover:scale-105 transition-transform motion-reduce:transition-none" />
+            <SquaresFour className={cn("w-5 h-5", c.activeText)} aria-label="Layanan" />
           ) : (
-            <>
-              <img src="/logo.png" alt="Logo" className="w-10 h-10 object-contain relative z-10 shrink-0 rounded-xl bg-white/10 p-1 border border-white/10" />
-              <div className="flex flex-col min-w-0 justify-center relative z-10">
-                <span className={cn("text-[9px] font-medium uppercase tracking-[0.14em] leading-tight transition-colors duration-300 opacity-75", c.glowText)}>Pondok Pesantren</span>
-                <h1 className={cn("text-[14px] font-bold tracking-[0.08em] leading-tight", c.logoText)}>SUKAHIDENG</h1>
-              </div>
-            </>
+            <h2 className={cn("text-[20px] font-extrabold tracking-[-0.01em]", c.activeText)}>Layanan</h2>
           )}
           {mobile && (
             <button
               onClick={onMobileClose}
-              className={cn("absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors z-10", c.mutedText, c.hoverBg, c.activeText)}
+              className={cn("absolute right-3 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-full transition-colors", c.mutedText, c.hoverBg)}
               aria-label="Tutup menu"
             >
               <X className="w-4 h-4" />
@@ -383,16 +382,17 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
 
         {/* ── PINNED: Cari Menu + Item Standalone ── */}
         {!collapsed && (
-          <div className={cn("px-3.5 py-3 border-b shrink-0", c.borderBase)}>
+          <div className="px-3 pb-2 shrink-0">
             <div className="relative">
-              <MagnifyingGlass className={cn("absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4", c.mutedText)} />
+              <MagnifyingGlass className={cn("absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4", c.mutedText)} />
               <input
                 type="text"
-                placeholder="Cari fitur..."
+                placeholder="Cari menu"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={cn(
-                  "w-full min-h-10 pl-9 pr-8 py-2 text-xs rounded-xl outline-none transition-all duration-200 placeholder:text-white/50",
+                  "w-full h-10 pl-9 pr-8 text-[13px] rounded-xl outline-none transition-all duration-200",
+                  c.searchPlaceholder,
                   c.searchBg,
                   c.baseText,
                   c.searchBorder,
@@ -414,7 +414,7 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
         )}
 
         {/* ── NAV — grup menu (scrollable) ── */}
-        <nav className="flex-1 p-3 space-y-1 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-white/20 transition-colors pb-6">
+        <nav className="flex-1 px-3 pt-1 space-y-0.5 overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent hover:[&::-webkit-scrollbar-thumb]:bg-white/20 transition-colors pb-6">
           {groupedMenu.map(({ group, label, items }) => {
 
             // Item standalone (top-level, tanpa folder)
@@ -429,21 +429,21 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                       prefetch={true}
                       onClick={mobile ? onMobileClose : undefined}
                       className={cn(
-                        "w-full flex items-center transition-all duration-200 group relative outline-none rounded-xl overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
-                        collapsed ? "justify-center p-2.5 mb-1" : "justify-start px-3 py-2.5 mb-0.5",
+                        "w-full flex items-center transition-colors duration-200 group relative outline-none rounded-xl overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
+                        collapsed ? "justify-center p-2.5 mb-1" : "justify-start px-3 h-10",
                         isActive
-                          ? `${c.activeBg} ${c.activeText} font-bold border-l-4 ${c.activeBorder}`
-                          : `${c.mutedText} ${c.hoverBg} ${c.hoverText} hover:translate-x-1 border-l-4 border-transparent`
+                          ? `${c.activeBg} ${c.activeText} font-semibold`
+                          : `${c.mutedText} ${c.hoverBg} ${c.hoverText}`
                       )}
                     >
-                      <div className="flex items-center space-x-3">
+                      <div className="flex items-center gap-3">
                         <Icon className={cn(
-                          "flex-shrink-0 transition-all duration-300 w-4 h-4",
+                          "flex-shrink-0 transition-colors duration-200 w-[18px] h-[18px]",
                           isActive ? c.activeText : `${c.mutedText} ${c.hoverText}`
                         )} />
                         {!collapsed && (
                           <span className={cn(
-                            "text-xs tracking-normal transition-colors duration-300",
+                            "text-[13px] transition-colors duration-200",
                             isActive ? c.activeText : `${c.mutedText} ${c.hoverText}`
                           )}>
                             {getMenuTitle(fitur.title)}
@@ -465,24 +465,22 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                 <button
                   onClick={() => toggleFolder(group)}
                   className={cn(
-                    "w-full flex items-center transition-all duration-200 group relative outline-none rounded-xl active:scale-[0.99] motion-reduce:transition-none",
-                    collapsed ? "justify-center p-2.5 mb-1" : "justify-between px-3 py-2 mb-0.5",
+                    "w-full flex items-center transition-colors duration-200 group relative outline-none rounded-xl active:scale-[0.99] motion-reduce:transition-none",
+                    collapsed ? "justify-center p-2.5 mb-1" : "justify-between px-3 h-10",
                     hasActiveChild && !isOpen && isCollapsed
-                      ? `${c.folderActiveBg} ${c.activeText} border`
-                      : `${c.mutedText} ${c.hoverBg} ${c.hoverText} hover:translate-x-1`,
-                    isOpen && !collapsed
-                      ? `bg-transparent ${c.activeText} border-l-2 ${c.folderOpenBg}`
-                      : "border-l-2 border-transparent"
+                      ? `${c.folderActiveBg} ${c.activeText}`
+                      : `${c.mutedText} ${c.hoverBg} ${c.hoverText}`,
+                    isOpen && !collapsed ? c.activeText : ""
                   )}
                 >
-                  <div className="flex items-center space-x-3">
+                  <div className="flex items-center gap-3">
                     <GroupIcon className={cn(
-                      "flex-shrink-0 transition-all duration-300 w-4 h-4",
+                      "flex-shrink-0 transition-colors duration-200 w-[18px] h-[18px]",
                       hasActiveChild ? c.glowText : `opacity-80 ${c.hoverText} group-hover:opacity-100`
                     )} />
                     {!collapsed && (
                       <span className={cn(
-                        "font-semibold text-xs tracking-normal transition-colors",
+                        "font-semibold text-[13px] transition-colors",
                         hasActiveChild || isOpen ? c.activeText : `${c.mutedText} ${c.hoverText}`
                       )}>
                         {label}
@@ -495,7 +493,7 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                       hasActiveChild ? c.activeText : `opacity-40 ${c.hoverText} group-hover:opacity-100`,
                       isOpen ? "rotate-180" : "rotate-0"
                     )}>
-                      <ChevronDown size={16} />
+                      <ChevronDown size={14} />
                     </div>
                   )}
                 </button>
@@ -506,7 +504,7 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                     isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
                   )}>
                     <div className="min-w-0 overflow-hidden">
-                      <div className="pl-3 space-y-0.5">
+                      <div className={cn("ml-[21px] border-l pl-2 py-0.5 space-y-0.5", c.borderBase)}>
                         {items.map((fitur) => {
                           const ItemIcon = getIcon(fitur.icon);
                           const isActive = activeHref === fitur.href;
@@ -517,15 +515,15 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                               prefetch={true}
                               onClick={mobile ? onMobileClose : undefined}
                               className={cn(
-                                "flex items-center pl-6 pr-2 py-2 rounded-r-xl text-xs transition-all duration-200 relative group overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
+                                "flex items-center px-2.5 h-9 rounded-lg text-[13px] transition-colors duration-200 relative group overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
                                 isActive
-                                  ? `${c.activeText} ${c.activeBg} font-bold before:absolute before:left-1.5 before:top-1/2 before:-translate-y-1/2 before:w-2 before:h-2 before:rounded-full ${c.indicator}`
-                                  : `${c.mutedText} ${c.hoverText} ${c.hoverBg} font-medium hover:translate-x-1 before:absolute before:left-[7px] before:top-1/2 before:-translate-y-1/2 before:w-1.5 before:h-1.5 before:bg-current before:opacity-20 before:rounded-full hover:before:opacity-60`
+                                  ? `${c.activeText} ${c.activeBg} font-semibold`
+                                  : `${c.mutedText} ${c.hoverBg} group-hover:opacity-100 font-medium`
                               )}
                             >
                               <ItemIcon className={cn(
-                                "w-3.5 h-3.5 mr-2 flex-shrink-0 transition-all duration-300",
-                                isActive ? `opacity-100 ${c.activeText} scale-110` : "opacity-70 group-hover:opacity-100 group-hover:scale-105"
+                                "w-4 h-4 mr-2.5 flex-shrink-0 transition-opacity duration-200",
+                                isActive ? `opacity-100 ${c.activeText}` : "opacity-70 group-hover:opacity-100"
                               )} />
                               <span className="truncate">{getMenuTitle(fitur.title)}</span>
                             </Link>
@@ -540,14 +538,16 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
           })}
         </nav>
 
-        {/* ── FOOTER: tema + role ── */}
+        {/* ── FOOTER: peran + tema ── */}
         {!collapsed && (
-          <div className={cn("p-3.5 border-t shrink-0 relative overflow-hidden", c.footerBg)}>
-            <div className={cn("absolute top-0 right-0 w-32 h-32 rounded-full blur-2xl pointer-events-none", c.footerGlow)} />
-
-            {/* Theme switcher */}
-            <div className="flex items-center justify-center gap-2 mb-3 relative z-10">
-              <Palette className={cn("w-3.5 h-3.5", c.themeIcon)} />
+          <div className={cn("px-4 py-3 border-t shrink-0 flex items-center justify-between gap-3", c.footerBg)}>
+            <div className="min-w-0">
+              <span className={cn("block text-[11px] font-medium", c.roleLabel)}>Peran</span>
+              <span className={cn("block truncate text-[12.5px] font-semibold", c.activeText)} title={roleLabels.join(', ')}>
+                {roleLabels.slice(0, 2).join(', ')}{roleLabels.length > 2 ? ` +${roleLabels.length - 2}` : ''}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5" role="group" aria-label="Tema sidebar">
               {(Object.keys(THEME_COLORS) as ThemeKey[]).map(t => (
                 <button
                   key={t}
@@ -556,38 +556,20 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                   aria-label={'Tema ' + t}
                   aria-pressed={theme === t}
                   className={cn(
-                    "w-4 h-4 rounded-full border-2 transition-all duration-200 active:scale-95 motion-reduce:transition-none",
-                    theme === t ? c.themeActiveBorder + ' scale-110' : "border-transparent opacity-70 hover:opacity-100 hover:scale-110"
+                    "w-3.5 h-3.5 rounded-full border transition-transform duration-200 active:scale-95 motion-reduce:transition-none",
+                    theme === t ? "outline outline-2 outline-offset-2 outline-current" : "opacity-80 hover:opacity-100 hover:scale-110",
+                    t === 'light' ? 'border-[#d5dbd8]' : 'border-transparent'
                   )}
                   style={{
                     backgroundColor:
-                      t === 'light'   ? '#f7f1e5' :
-                      t === 'emerald' ? '#34463f' :
+                      t === 'light'   ? '#ffffff' :
+                      t === 'emerald' ? '#0e2a20' :
                       t === 'blue'    ? '#344f68' :
                       t === 'purple'  ? '#4d3e5b' :
                       t === 'rose'    ? '#5a3b46' : '#454e59'
                   }}
                 />
               ))}
-            </div>
-
-            {/* Role badge */}
-            <div className="flex flex-col gap-1.5 mt-2 relative z-10">
-              <span className={cn("text-[9px] uppercase tracking-[0.16em] font-semibold ml-1", c.roleLabel)}>
-                Peran Anda
-              </span>
-              <div className={cn("flex flex-wrap gap-1", roleLabels.length > 2 ? "" : "items-center")}>
-                {roleLabels.slice(0, 2).map((label, idx) => (
-                  <span key={idx} className={cn("text-[10px] font-bold px-2 py-1 rounded-md", c.roleBadge)}>
-                    {label}
-                  </span>
-                ))}
-                {roleLabels.length > 2 && (
-                  <span className={cn("text-[10px] font-bold px-2 py-1 rounded-md", c.roleBadge)}>
-                    +{roleLabels.length - 2}
-                  </span>
-                )}
-              </div>
             </div>
           </div>
         )}
@@ -600,14 +582,14 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
       {/* Overlay mobile */}
       {isMobileOpen && (
         <div
-          className="fixed inset-0 bg-black/55 backdrop-blur-[2px] z-40 md:hidden animate-in fade-in"
+          className="fixed inset-0 bg-black/45 backdrop-blur-sm z-40 md:hidden animate-in fade-in"
           onClick={onMobileClose}
         />
       )}
 
       {/* Desktop sidebar */}
       <div className={cn(
-        "no-print hidden md:flex flex-col fixed inset-y-0 z-50 border-r transition-all duration-300 ease-in-out",
+        "no-print hidden md:flex flex-col fixed inset-y-0 z-50 border-r transition-all duration-300 ease-in-out", c.borderBase,
         isCollapsed ? "w-16" : "w-60"
       )}>
         {renderNavContent()}
@@ -616,7 +598,7 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
         <button
           onClick={toggleSidebar}
           className={cn(
-            "absolute -right-3.5 top-16 flex items-center justify-center w-7 h-7 rounded-full border shadow-md transition-all duration-300 z-50 hidden md:flex opacity-60 hover:opacity-100 hover:scale-110",
+            "absolute -right-3.5 top-[18px] flex items-center justify-center w-7 h-7 rounded-full border shadow-sm transition-all duration-300 z-50 hidden md:flex opacity-70 hover:opacity-100",
             c.toggleBtn
           )}
           title={isCollapsed ? "Perlebar Sidebar" : "Lipat Sidebar"}
@@ -627,7 +609,7 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
 
       {/* Drawer mobile */}
       <div className={cn(
-        "no-print fixed inset-y-0 left-0 z-50 w-60 border-r shadow-xl transform transition-transform duration-300 md:hidden",
+        "no-print fixed inset-y-0 left-0 z-50 w-[280px] overflow-hidden rounded-r-3xl pb-[var(--sab)] pt-[var(--sat)] shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] md:hidden", c.bg,
         isMobileOpen ? "translate-x-0" : "-translate-x-full"
       )}>
         {renderNavContent(true)}

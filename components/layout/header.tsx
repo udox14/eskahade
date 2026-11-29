@@ -7,7 +7,7 @@ import { signOut } from './actions'
 import { SignOut as LogOut, List as Menu, Gear as Settings, CaretDown as ChevronDown } from '@phosphor-icons/react'
 import { cn } from '@/lib/utils'
 import Link from 'next/link'
-import Image from 'next/image'
+import { BrandWordmark } from '@/components/shared/brand-wordmark'
 import { StaffNotificationBell } from '@/components/notifications/staff-notification-bell'
 
 interface HeaderProps {
@@ -15,6 +15,14 @@ interface HeaderProps {
   userRole: string
   userRoles?: string[]
   avatarUrl?: string | null
+  /** Current module name (e.g. "Hafalan"); falls back to the wordmark when null. */
+  moduleTitle?: string | null
+  /** Sidebar group of the module (e.g. "Pengajar"), shown small above the title. */
+  moduleGroup?: string | null
+  /** False while the page's own title is on screen; the header title fades in after it scrolls away. */
+  showModuleTitle?: boolean
+  /** Mobile menu button; only needed when the bottom nav (with its Menu button) is turned off. */
+  showMenuButton?: boolean
   onMenuClick?: () => void
   onSidebarClick?: () => void
 }
@@ -32,44 +40,22 @@ const ROLE_LABEL: Record<string, string> = {
   pimpinan: 'Pimpinan',
 }
 
-const ROLE_COLOR: Record<string, string> = {
-  admin: 'text-rose-600',
-  tester: 'text-slate-600',
-  wali_kelas: 'text-blue-600',
-  pengurus_asrama: 'text-amber-600',
-  keamanan: 'text-red-600',
-  dewan_santri: 'text-violet-600',
-  bendahara: 'text-emerald-600',
-  sekpen: 'text-cyan-600',
-  pimpinan: 'text-indigo-600',
-}
-
-function useClock() {
-  const [now, setNow] = useState<Date | null>(null)
-  useEffect(() => {
-    const initial = window.setTimeout(() => setNow(new Date()), 0)
-    const interval = window.setInterval(() => setNow(new Date()), 60000)
-    return () => {
-      window.clearTimeout(initial)
-      window.clearInterval(interval)
-    }
-  }, [])
-  return now
-}
-
-export function Header({ userName, userRole, userRoles, avatarUrl, onMenuClick, onSidebarClick }: HeaderProps) {
+export function Header({ userName, userRole, userRoles, avatarUrl, moduleTitle, moduleGroup, showModuleTitle = true, showMenuButton = false, onMenuClick }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)
-  const now = useClock()
+  const avatarSrc = publicMediaUrl(avatarUrl)
+  const [avatarFailed, setAvatarFailed] = useState(false)
+  // The error event can fire before hydration; re-check the loaded image once mounted.
+  const checkAvatar = (img: HTMLImageElement | null) => {
+    if (img && img.complete && img.naturalWidth === 0) setAvatarFailed(true)
+  }
 
   const initials = userName.split(' ').map(n => n[0]).slice(0, 2).join('').toUpperCase()
   const effectiveRoles = (userRoles && userRoles.length > 0) ? userRoles : [userRole]
   const roleLabel = effectiveRoles.map(r => ROLE_LABEL[r] || r.replace('_', ' ')).join(' • ')
-  const roleColor = ROLE_COLOR[effectiveRoles[0]] || 'text-slate-600'
+  const roleColor = 'text-[#6b7670]'
   const firstName = userName.split(' ')[0]
 
-  const dayStr = now?.toLocaleDateString('id-ID', { weekday: 'long' }) ?? ''
-  const dateStr = now?.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) ?? ''
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -84,36 +70,35 @@ export function Header({ userName, userRole, userRoles, avatarUrl, onMenuClick, 
 
       {/* ── KIRI ── */}
       <div className="flex items-center gap-3 min-w-0">
-        {/* Hamburger mobile */}
-        <button
+        {/* Tombol menu mobile — hanya bila bottom nav dimatikan */}
+        {showMenuButton && <button
           onClick={onMenuClick}
           aria-label="Buka menu"
           title="Buka menu"
-          className="md:hidden p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition duration-200 active:scale-95 motion-reduce:transition-none"
+          className="md:hidden flex h-9 w-9 items-center justify-center rounded-full bg-[#f3f6f4] text-[#0e2a20] hover:bg-[#e8eeea] transition duration-200 active:scale-95 motion-reduce:transition-none"
         >
-          <Menu className="w-5 h-5" />
-        </button>
+          <Menu className="w-[18px] h-[18px]" weight="bold" />
+        </button>}
 
-        {/* Tanggal — desktop */}
-        <div className="hidden md:flex items-center gap-2.5">
-          {/* Pill tanggal */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-1.5">
-            <span className="text-xs font-semibold text-slate-400">{dayStr},</span>
-            <span className="text-xs font-bold text-slate-700">{dateStr}</span>
-          </div>
+        {/* Judul modul — muncul setelah judul halaman tergulir keluar layar. */}
+        <div
+          aria-hidden={moduleTitle ? !showModuleTitle : undefined}
+          className={cn(
+            'min-w-0 transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none',
+            moduleTitle && !showModuleTitle ? 'pointer-events-none translate-y-1 opacity-0' : 'translate-y-0 opacity-100'
+          )}
+        >
+          {moduleTitle ? (
+            <span className="flex h-9 min-w-0 flex-col justify-center">
+              {moduleGroup && (
+                <span className="truncate text-[10.5px] font-semibold uppercase leading-none tracking-[0.08em] text-[#6b7670]">{moduleGroup}</span>
+              )}
+              <span className={cn('truncate text-[16px] font-extrabold leading-tight tracking-[-0.01em] text-[#0e2a20]', moduleGroup && 'mt-1')}>{moduleTitle}</span>
+            </span>
+          ) : (
+            <BrandWordmark variant="app" tone="dark" />
+          )}
         </div>
-
-        {/* Nama app — mobile only */}
-        <button
-          type="button"
-          onClick={onSidebarClick}
-          aria-label="Buka sidebar"
-          title="Buka sidebar"
-          className="md:hidden inline-flex items-center gap-2 rounded-lg py-1 pr-2 text-left transition active:scale-95"
-        >
-          <Image src="/logo.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
-          <span className="text-sm font-bold tracking-tight text-slate-800">ESKAHADE</span>
-        </button>
       </div>
 
       {/* ── KANAN ── */}
@@ -123,80 +108,80 @@ export function Header({ userName, userRole, userRoles, avatarUrl, onMenuClick, 
         <StaffNotificationBell />
 
         {/* Divider */}
-        <div className="hidden md:block w-px h-5 bg-slate-200 mx-1" />
+        <div className="hidden md:block w-px h-5 bg-[#e3e8e5] mx-1.5" />
 
         {/* Profil */}
         <div className="relative" ref={profileRef}>
           <button
             onClick={() => setIsProfileOpen(v => !v)}
             className={cn(
-              'flex items-center gap-2 px-2 py-1 rounded-lg transition-colors',
-              isProfileOpen ? 'bg-slate-100' : 'hover:bg-slate-50'
+              'flex items-center gap-2.5 rounded-full p-0.5 md:pl-3 md:pr-1 transition-colors',
+              isProfileOpen ? 'bg-[#eef2f0]' : 'hover:bg-[#f3f6f4]'
             )}
           >
             {/* Info nama — desktop */}
             <div className="hidden md:flex flex-col items-end leading-none">
-              <span className="text-xs font-bold text-slate-800">{firstName}</span>
-              <span className={cn('text-[10px] font-semibold mt-0.5', roleColor)}>
+              <span className="text-[13px] font-bold text-[#0e2a20]">{firstName}</span>
+              <span className={cn('text-[11px] font-medium mt-1', roleColor)}>
                 {roleLabel}
               </span>
             </div>
 
             {/* Avatar */}
-            <div className="w-7 h-7 md:w-8 md:h-8 rounded-full overflow-hidden flex-shrink-0 ring-2 ring-white shadow-sm">
-              {publicMediaUrl(avatarUrl) ? (
-                <img src={publicMediaUrl(avatarUrl)} alt={userName} className="w-full h-full object-cover" />
+            <div className="w-9 h-9 rounded-full overflow-hidden flex-shrink-0">
+              {avatarSrc && !avatarFailed ? (
+                <img src={avatarSrc} alt="" onError={() => setAvatarFailed(true)} ref={checkAvatar} className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center">
-                  <span className="text-white font-bold text-[10px]">{initials}</span>
+                <div className="w-full h-full bg-[#0e2a20] flex items-center justify-center">
+                  <span className="text-white font-bold text-[12px]">{initials}</span>
                 </div>
               )}
             </div>
 
             <ChevronDown className={cn(
-              'hidden md:block w-3 h-3 text-slate-400 transition-transform duration-200',
+              'hidden w-3 h-3 text-slate-400 transition-transform duration-200',
               isProfileOpen && 'rotate-180'
             )} />
           </button>
 
           {/* Dropdown profil */}
           {isProfileOpen && (
-            <div className="absolute right-0 top-11 w-52 bg-white rounded-xl shadow-lg border border-slate-200/80 overflow-hidden z-50">
+            <div className="absolute right-0 top-12 w-60 bg-white rounded-2xl shadow-xl shadow-[#0e2a20]/10 border border-[#eef0ee] overflow-hidden z-50 p-1.5">
               {/* User info */}
-              <div className="px-4 py-3 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full overflow-hidden flex-shrink-0 ring-2 ring-slate-100">
-                    {publicMediaUrl(avatarUrl) ? (
-                      <img src={publicMediaUrl(avatarUrl)} alt={userName} className="w-full h-full object-cover" />
+              <div className="px-3 py-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full overflow-hidden flex-shrink-0">
+                    {avatarSrc && !avatarFailed ? (
+                      <img src={avatarSrc} alt="" onError={() => setAvatarFailed(true)} ref={checkAvatar} className="w-full h-full object-cover" />
                     ) : (
-                      <div className="w-full h-full bg-gradient-to-br from-emerald-500 to-emerald-700 flex items-center justify-center">
-                        <span className="text-white font-bold text-[10px]">{initials}</span>
+                      <div className="w-full h-full bg-[#0e2a20] flex items-center justify-center">
+                        <span className="text-white font-bold text-[12px]">{initials}</span>
                       </div>
                     )}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-sm font-bold text-slate-800 truncate">{userName}</p>
-                    <p className={cn('text-[11px] font-semibold', roleColor)}>{roleLabel}</p>
+                    <p className="text-[14px] font-bold text-[#0e2a20] truncate">{userName}</p>
+                    <p className={cn('text-[12px] font-medium', roleColor)}>{roleLabel}</p>
                   </div>
                 </div>
               </div>
 
               {/* Menu */}
-              <div className="py-1">
+              <div className="border-t border-[#eef0ee] pt-1.5">
                 <Link
                   href="/dashboard/profil"
                   onClick={() => setIsProfileOpen(false)}
-                  className="flex items-center gap-2.5 px-4 py-2 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors"
+                  className="flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium text-[#14211b] hover:bg-[#f3f6f4] transition-colors"
                 >
-                  <Settings className="w-3.5 h-3.5 text-slate-400" />
+                  <Settings className="w-4 h-4 text-[#6b7670]" />
                   Pengaturan Profil
                 </Link>
               </div>
 
-              <div className="border-t border-slate-100 py-1">
+              <div>
                 <form action={signOut}>
-                  <button className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-red-500 hover:bg-red-50 hover:text-red-700 transition-colors">
-                    <LogOut className="w-3.5 h-3.5" />
+                  <button className="w-full flex h-10 items-center gap-3 rounded-xl px-3 text-[13px] font-medium text-rose-600 hover:bg-rose-50 transition-colors">
+                    <LogOut className="w-4 h-4" />
                     Keluar
                   </button>
                 </form>

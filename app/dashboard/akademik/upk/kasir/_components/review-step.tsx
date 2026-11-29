@@ -69,7 +69,7 @@ export function ReviewStep({
         />
       </div>
 
-      <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="sticky bottom-0 -mx-1 mt-2 border-t bg-white/95 px-1 pt-3 pb-[var(--sab)] backdrop-blur">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-sm font-bold text-slate-500">Total</span>
           <span className="font-mono text-xl font-extrabold text-slate-900">{rupiah(total)}</span>
