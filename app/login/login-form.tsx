@@ -4,10 +4,13 @@ import { useState } from 'react'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { login } from './actions'
-import { AuthShell, authStyles, useAuthLeave } from '@/components/shared/auth-shell'
+import { useRouter } from 'next/navigation'
+import { AuthShell, authStyles } from '@/components/shared/auth-shell'
+import { BrandLoadingScene } from '@/components/shared/brand-loading-scene'
 
 function StaffLoginForm() {
-  const leave = useAuthLeave()
+  const router = useRouter()
+  const [entering, setEntering] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
@@ -22,7 +25,9 @@ function StaffLoginForm() {
         toast.error('Login Gagal', { description: result.error })
         return
       }
-      leave('/dashboard', { replace: true, refresh: true, waitFor: '.dashboard-home' })
+      setEntering(true)
+      router.replace('/dashboard')
+      router.refresh()
     } catch (err: unknown) {
       if (typeof err === 'object' && err !== null && 'digest' in err && typeof err.digest === 'string' && err.digest.startsWith('NEXT_REDIRECT')) return
       setIsSubmitting(false)
@@ -31,6 +36,7 @@ function StaffLoginForm() {
   }
 
   return (
+      <>
       <form method="post" onSubmit={handleLogin} className="space-y-5">
         <div>
           <label htmlFor="staff-login-email" className={authStyles.label}>Email</label>
@@ -82,6 +88,8 @@ function StaffLoginForm() {
           {isSubmitting ? <><Loader2 aria-hidden className="h-4 w-4 animate-spin" /> Memproses...</> : 'Masuk'}
         </button>
       </form>
+      {entering ? <BrandLoadingScene text="Menyiapkan dashboard…" /> : null}
+      </>
   )
 }
 

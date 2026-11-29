@@ -118,6 +118,21 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
     ? 'border-white/25 bg-white/10 text-white hover:bg-white/20'
     : 'border-black/10 bg-white/60 text-[#0e2a20] hover:bg-white/80'
 
+  // Mobile: kartu di dalam lembar. Desktop: bilah kaca tipis menempel di dasar foto hero.
+  const renderTicker = (extraClass: string, frosted = false) => (
+    <div
+      className={'dashboard-ticker flex min-h-11 items-center overflow-hidden px-4 ' + extraClass + (ticker.followTheme ? (frosted ? ' bg-black/35 text-white backdrop-blur-md' : ' bg-[var(--accent-solid)] text-white') : '')}
+      style={ticker.followTheme ? undefined : { backgroundColor: ticker.backgroundColor, color: ticker.textColor }}
+    >
+      <Megaphone className="mr-2.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <div className="dashboard-ticker-window flex-1 overflow-hidden">
+        <div className="dashboard-ticker-track whitespace-nowrap text-[13px] font-medium" aria-label={ticker.text}>
+          {ticker.text}<span aria-hidden="true" className="mx-16">•</span><span aria-hidden="true">{ticker.text}</span>
+        </div>
+      </div>
+    </div>
+  )
+
   return (
     <div style={FONT} className="dashboard-home flex min-h-[100dvh] flex-col bg-white text-[#14211b]">
       {/* Hero: admin-configured photo with greeting and name */}
@@ -132,7 +147,7 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
               : 'bg-gradient-to-t from-white/90 via-white/50 to-white/10')}
           />
         </div>
-        <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pb-12 pt-[calc(1rem+var(--sat))] sm:px-8">
+        <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pb-12 md:pb-14 pt-[calc(1rem+var(--sat))] sm:px-8">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
@@ -174,24 +189,13 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
               </div>
             </div>
         </div>
+        {ticker.text && renderTicker('hidden md:flex absolute inset-x-0 bottom-0 z-20 min-h-10', true)}
       </section>
 
       {/* Sheet */}
-      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-white [view-transition-name:auth-sheet]">
+      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-white md:mt-0 md:rounded-none [view-transition-name:auth-sheet]">
         <div className="mx-auto max-w-6xl space-y-6 px-5 pb-8 pt-6 sm:px-8">
-          {ticker.text && (
-            <div
-              className={'dashboard-ticker flex min-h-11 items-center overflow-hidden rounded-2xl px-4 ' + (ticker.followTheme ? 'bg-[var(--accent-solid)] text-white' : '')}
-              style={ticker.followTheme ? undefined : { backgroundColor: ticker.backgroundColor, color: ticker.textColor }}
-            >
-              <Megaphone className="mr-2.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <div className="dashboard-ticker-window flex-1 overflow-hidden">
-                <div className="dashboard-ticker-track whitespace-nowrap text-[13px] font-medium" aria-label={ticker.text}>
-                  {ticker.text}<span aria-hidden="true" className="mx-16">•</span><span aria-hidden="true">{ticker.text}</span>
-                </div>
-              </div>
-            </div>
-          )}
+          {ticker.text && renderTicker('md:hidden rounded-2xl')}
 
           {message && <p role="status" className="rounded-2xl bg-[#f3f6f4] px-4 py-3 text-[13px] text-[#0e2a20]">{message}</p>}
 

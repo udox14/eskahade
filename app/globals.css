@@ -558,6 +558,18 @@ body {
   animation: vt-sheet-down 0.5s cubic-bezier(0.55, 0, 0.35, 1) both;
 }
 
+/* Desktop (lg): the form is a right-hand panel, so it slides in from the right. */
+@keyframes vt-sheet-in-right  { from { transform: translateX(100%); } }
+@keyframes vt-sheet-out-right { to   { transform: translateX(100%); } }
+@media (min-width: 1024px) {
+  ::view-transition-new(auth-sheet):only-child {
+    animation: vt-sheet-in-right 0.55s cubic-bezier(0.32, 0.72, 0, 1) both;
+  }
+  ::view-transition-old(auth-sheet):only-child {
+    animation: vt-sheet-out-right 0.5s cubic-bezier(0.55, 0, 0.35, 1) both;
+  }
+}
+
 /* Landing buttons: drop away as the sheet rises, return after it sinks. */
 @keyframes vt-fade-down { to   { opacity: 0; transform: translateY(24px); } }
 @keyframes vt-fade-up   { from { opacity: 0; transform: translateY(24px); } }
@@ -575,6 +587,17 @@ body {
   width: auto;
   object-fit: none;
   object-position: left top;
+}
+
+/* ── BRAND LOADING SCENE (landing → dashboard, login) ── */
+@keyframes brand-loading-in   { from { opacity: 0; } }
+@keyframes brand-loading-mark { from { opacity: 0; transform: translateY(6px); } }
+@keyframes brand-loading-bar  { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+.brand-loading      { animation: brand-loading-in 0.3s ease-out both; }
+.brand-loading-mark { animation: brand-loading-mark 0.5s cubic-bezier(0.32, 0.72, 0, 1) 0.1s both; }
+.brand-loading-bar  { animation: brand-loading-bar 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .brand-loading-mark, .brand-loading-bar { animation: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -630,26 +653,26 @@ body {
 [data-accent="blue"] {
   --accent-soft: #e7eef5;
   --accent-soft-hover: #d6e2ee;
-  --accent-ink: #2b4761;
-  --accent-solid: #344f68;
+  --accent-ink: #16304a;
+  --accent-solid: #16304a;
 }
 [data-accent="purple"] {
   --accent-soft: #efeaf4;
   --accent-soft-hover: #e2d9eb;
-  --accent-ink: #45375a;
-  --accent-solid: #4d3e5b;
+  --accent-ink: #32264a;
+  --accent-solid: #32264a;
 }
 [data-accent="rose"] {
   --accent-soft: #f5e9ed;
   --accent-soft-hover: #ecdae0;
-  --accent-ink: #5a3b46;
-  --accent-solid: #5a3b46;
+  --accent-ink: #4a2833;
+  --accent-solid: #4a2833;
 }
 [data-accent="slate"] {
   --accent-soft: #eceff2;
   --accent-soft-hover: #dee3e8;
-  --accent-ink: #3b444e;
-  --accent-solid: #454e59;
+  --accent-ink: #27323d;
+  --accent-solid: #27323d;
 }
 
 /* ── SAFE AREA (status bar / gesture bar) ─────────────────────────

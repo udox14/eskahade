@@ -140,6 +140,8 @@ export function ClientLayout({ children, userRole, userRoles, userName, avatarUr
 
       {/* Sidebar desktop */}
       <Sidebar
+        userName={userName}
+        avatarUrl={avatarUrl}
         userRole={userRole}
         userRoles={userRoles}
         fiturAkses={fiturAkses}

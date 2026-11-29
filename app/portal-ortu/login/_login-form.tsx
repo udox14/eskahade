@@ -2,10 +2,13 @@
 
 import { useState } from 'react'
 import { CircleNotch, Eye, EyeSlash } from '@phosphor-icons/react'
-import { authStyles, useAuthLeave } from '@/components/shared/auth-shell'
+import { useRouter } from 'next/navigation'
+import { authStyles } from '@/components/shared/auth-shell'
+import { BrandLoadingScene } from '@/components/shared/brand-loading-scene'
 
 export function LoginForm() {
-  const leave = useAuthLeave()
+  const router = useRouter()
+  const [entering, setEntering] = useState(false)
   const [nis, setNis] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -21,11 +24,14 @@ export function LoginForm() {
       const res = await fetch('/api/portal-ortu/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nis: nis.trim(), password: password.trim() }) })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) { setError(data?.error || 'NIS atau password salah.'); setLoading(false); return }
-      leave(data.mustChangePassword ? '/portal-ortu/akun?wajib=1' : '/portal-ortu/beranda', { replace: true, refresh: true })
+      setEntering(true)
+      router.replace(data.mustChangePassword ? '/portal-ortu/akun?wajib=1' : '/portal-ortu/beranda')
+      router.refresh()
     } catch { setError('Gagal terhubung ke server. Coba lagi.'); setLoading(false) }
   }
 
   return (
+    <>
     <form method="post" onSubmit={handleSubmit} className="space-y-5">
       <div>
         <label htmlFor="portal-login-nis" className={authStyles.label}>NIS santri</label>
@@ -80,5 +86,7 @@ export function LoginForm() {
         {loading ? <><CircleNotch aria-hidden className="h-4 w-4 animate-spin" /> Memeriksa...</> : 'Masuk'}
       </button>
     </form>
+    {entering ? <BrandLoadingScene text="Membuka portal wali…" /> : null}
+    </>
   )
 }
