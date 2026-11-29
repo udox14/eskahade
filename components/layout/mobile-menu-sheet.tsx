@@ -13,6 +13,7 @@ import {
   sortFiturItems,
 } from '@/lib/menu/config'
 import type { SidebarGroupConfig } from '@/lib/menu/groups'
+import { useBackToClose } from '@/components/shared/use-back-to-close'
 
 type Props = {
   open: boolean
@@ -48,6 +49,10 @@ export function MobileMenuSheet({ open, items, groups, onClose }: Props) {
       onClose()
     }, delay)
   }
+
+  // Tombol Back HP / peramban menutup sheet, bukan pindah halaman.
+  const beforeNavigate = useBackToClose(open, closeMenu)
+  const navigateFromSheet = () => { beforeNavigate(); closeImmediately() }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -144,7 +149,8 @@ export function MobileMenuSheet({ open, items, groups, onClose }: Props) {
             <div className="flex items-center gap-2">
               <Link
                 href="/dashboard"
-                onClick={closeImmediately}
+                onClick={navigateFromSheet}
+                replace
                 aria-current={pathname === '/dashboard' ? 'page' : undefined}
                 className={'flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition duration-200 active:scale-95 motion-reduce:transition-none ' +
                   (pathname === '/dashboard' ? 'bg-[var(--accent-solid)] text-white' : 'bg-[#f3f6f4] text-[#0e2a20] hover:bg-[#e8eeea]')}
@@ -190,7 +196,8 @@ export function MobileMenuSheet({ open, items, groups, onClose }: Props) {
                       <Link
                         key={item.href}
                         href={item.href}
-                        onClick={closeImmediately}
+                        onClick={navigateFromSheet}
+                replace
                         aria-label={title}
                         aria-current={active ? 'page' : undefined}
                         className="group flex min-w-0 flex-col items-center gap-1.5 rounded-2xl text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0e2a20]"

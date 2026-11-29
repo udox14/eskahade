@@ -22,7 +22,7 @@ function StaffLoginForm() {
         toast.error('Login Gagal', { description: result.error })
         return
       }
-      leave('/dashboard', { replace: true, refresh: true })
+      leave('/dashboard', { replace: true, refresh: true, waitFor: '.dashboard-home' })
     } catch (err: unknown) {
       if (typeof err === 'object' && err !== null && 'digest' in err && typeof err.digest === 'string' && err.digest.startsWith('NEXT_REDIRECT')) return
       setIsSubmitting(false)

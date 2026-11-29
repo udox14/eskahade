@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { getActiveMenu, getMenuTitle } from "@/lib/menu/config";
 import type { FiturAkses } from "@/lib/cache/fitur-akses";
 import type { SidebarGroupConfig } from "@/lib/menu/groups";
-import { IconContext } from "@phosphor-icons/react";
+import { IconContext, List as MenuIcon } from "@phosphor-icons/react";
 
 interface ClientLayoutProps {
   children: React.ReactNode;
@@ -223,6 +223,19 @@ export function ClientLayout({ children, userRole, userRoles, userName, avatarUr
           onOpenMenu={openMenu}
           menuOpen={isMobileOpen}
         />
+        {/* Bottom nav dimatikan: tombol Menu melayang agar semua modul tetap terjangkau di HP. */}
+        {!bottomNavShown && (
+          <button
+            type="button"
+            onClick={openMenu}
+            aria-label="Buka menu"
+            aria-haspopup="dialog"
+            aria-expanded={isMobileOpen}
+            className="no-print fixed bottom-[calc(1rem+var(--sab))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-solid)] text-white shadow-[0_10px_24px_-6px_rgba(7,22,15,0.45)] transition active:scale-90 md:hidden"
+          >
+            <MenuIcon className="h-6 w-6" weight="bold" aria-hidden="true" />
+          </button>
+        )}
         <MobileMenuSheet
           open={isMobileOpen}
           items={fiturAkses}

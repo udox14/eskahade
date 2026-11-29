@@ -24,6 +24,7 @@ import {
   sortFiturItems,
 } from "@/lib/menu/config";
 import type { SidebarGroupConfig } from "@/lib/menu/groups";
+import { useBackToClose } from "@/components/shared/use-back-to-close";
 
 type ThemeKey = 'light' | 'emerald' | 'blue' | 'purple' | 'rose' | 'slate';
 
@@ -323,6 +324,10 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname]);
 
+  // Tombol Back HP / peramban menutup drawer, bukan pindah halaman.
+  const beforeNavigate = useBackToClose(isMobileOpen, () => onMobileClose?.());
+  const navigateFromDrawer = () => { beforeNavigate(); onMobileClose?.(); };
+
   const changeTheme = (newTheme: ThemeKey) => {
     setTheme(newTheme);
     localStorage.setItem('app-theme', newTheme);
@@ -427,7 +432,8 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                     <Link
                       href={fitur.href}
                       prefetch={true}
-                      onClick={mobile ? onMobileClose : undefined}
+                      onClick={mobile ? navigateFromDrawer : undefined}
+                      replace={mobile}
                       className={cn(
                         "w-full flex items-center transition-colors duration-200 group relative outline-none rounded-xl overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
                         collapsed ? "justify-center p-2.5 mb-1" : "justify-start px-3 h-10",
@@ -513,7 +519,8 @@ export function Sidebar({ userRole = 'wali_kelas', userRoles, fiturAkses, sideba
                               key={fitur.href}
                               href={fitur.href}
                               prefetch={true}
-                              onClick={mobile ? onMobileClose : undefined}
+                              onClick={mobile ? navigateFromDrawer : undefined}
+                      replace={mobile}
                               className={cn(
                                 "flex items-center px-2.5 h-9 rounded-lg text-[13px] transition-colors duration-200 relative group overflow-hidden active:scale-[0.99] motion-reduce:transition-none",
                                 isActive

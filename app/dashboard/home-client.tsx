@@ -122,20 +122,23 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
     <div style={FONT} className="dashboard-home flex min-h-[100dvh] flex-col bg-white text-[#14211b]">
       {/* Hero: admin-configured photo with greeting and name */}
       <section className={'relative isolate h-[calc(300px+var(--sat))] overflow-hidden bg-[#0b1f18] sm:h-[calc(320px+var(--sat))] ' + (whiteText ? 'text-white' : 'text-[#0e2a20]')}>
-        <HeroPhoto hero={hero} />
-        <div
-          aria-hidden
-          className={'absolute inset-0 ' + (whiteText
-            ? 'bg-gradient-to-t from-[#07160f] via-[#07160f]/55 to-[#07160f]/20'
-            : 'bg-gradient-to-t from-white/90 via-white/50 to-white/10')}
-        />
+        {/* Shared with landing/login for the enter-dashboard page transition. */}
+        <div className="absolute inset-0 [view-transition-name:auth-photo]">
+          <HeroPhoto hero={hero} />
+          <div
+            aria-hidden
+            className={'absolute inset-0 ' + (whiteText
+              ? 'bg-gradient-to-t from-[#07160f] via-[#07160f]/55 to-[#07160f]/20'
+              : 'bg-gradient-to-t from-white/90 via-white/50 to-white/10')}
+          />
+        </div>
         <div className="relative z-10 mx-auto flex h-full max-w-6xl flex-col px-5 pb-12 pt-[calc(1rem+var(--sat))] sm:px-8">
           <div className="flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => { if (window.matchMedia('(max-width: 767px)').matches) openSidebar() }}
               aria-label="Buka menu"
-              className="rounded-lg transition active:scale-95"
+              className="rounded-lg transition active:scale-95 [view-transition-name:auth-brand]"
             >
               <BrandWordmark variant="app" tone={whiteText ? 'light' : 'dark'} />
             </button>
@@ -153,7 +156,7 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
             </div>
           </div>
 
-          <div className="mt-auto flex w-full max-w-2xl items-center gap-4">
+          <div className="mt-auto flex w-full max-w-2xl items-center gap-4 [view-transition-name:auth-title]">
               <Link
                 href="/dashboard/profil"
                 aria-label="Profil saya"
@@ -174,7 +177,7 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
       </section>
 
       {/* Sheet */}
-      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-white">
+      <div className="relative z-10 -mt-6 flex-1 rounded-t-[28px] bg-white [view-transition-name:auth-sheet]">
         <div className="mx-auto max-w-6xl space-y-6 px-5 pb-8 pt-6 sm:px-8">
           {ticker.text && (
             <div
@@ -208,13 +211,14 @@ export function HomeClient({ userName, avatarUrl, primaryRoleLabel, greeting, da
 
             {shortcuts.length ? (
               <div className="grid grid-cols-4 gap-x-3 gap-y-4 sm:grid-cols-6 lg:grid-cols-8">
-                {shortcuts.map(item => {
+                {shortcuts.map((item, index) => {
                   const Icon = getIcon(item.icon)
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
-                      className="group flex flex-col items-center gap-2 rounded-2xl text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0e2a20]"
+                      style={{ animationDelay: `${120 + index * 40}ms` }}
+                      className="home-tile-in group flex flex-col items-center gap-2 rounded-2xl text-center focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0e2a20]"
                     >
                       <span className="flex h-16 w-full items-center justify-center rounded-[20px] bg-[var(--accent-soft)] text-[var(--accent-ink)] transition duration-200 group-hover:-translate-y-0.5 group-hover:bg-[var(--accent-soft-hover)] group-active:scale-95 motion-reduce:transform-none">
                         <Icon className="h-6 w-6" aria-hidden="true" />

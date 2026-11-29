@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import type { InboxItem } from '@/lib/notifications/inbox'
 import { getMyNotifications, markAllMyNotificationsRead, markMyNotificationsRead } from '@/app/dashboard/notifikasi/actions'
 import { announceNotificationsChanged, NotificationRow, UnreadBadge, useUnreadCount } from './shared'
+import { useBackToClose } from '@/components/shared/use-back-to-close'
 
 const FONT = { fontFamily: '"Plus Jakarta Sans", Arial, sans-serif' }
 
@@ -46,6 +47,8 @@ export function StaffNotificationBell({ tone = 'light' }: { tone?: 'light' | 'ov
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  // Tombol Back HP / peramban menutup panel, bukan pindah halaman.
+  const beforeNavigate = useBackToClose(open && !closing, () => close())
 
   // Position the desktop popover under the bell (fixed, so no parent can clip it).
   useLayoutEffect(() => {
@@ -98,12 +101,13 @@ export function StaffNotificationBell({ tone = 'light' }: { tone?: 'light' | 'ov
   }
 
   async function openItem(item: InboxItem) {
+    beforeNavigate()
     setOpen(false)
     if (!item.read_at) {
       const res = await markMyNotificationsRead([item.id])
       if (res.ok) { setCount(res.data); announceNotificationsChanged(res.data) }
     }
-    router.push(item.link || '/dashboard/notifikasi')
+    router.replace(item.link || '/dashboard/notifikasi')
   }
 
   async function readAll() {
@@ -193,7 +197,8 @@ export function StaffNotificationBell({ tone = 'light' }: { tone?: 'light' | 'ov
         <div className="shrink-0 border-t border-[#eef0ee] p-3">
           <Link
             href="/dashboard/notifikasi"
-            onClick={() => setOpen(false)}
+            onClick={() => { beforeNavigate(); setOpen(false) }}
+            replace
             className="flex h-11 items-center justify-center rounded-full bg-[#f3f6f4] text-[13.5px] font-bold text-[#0e2a20] transition hover:bg-[#e8eeea]"
           >
             Lihat semua notifikasi

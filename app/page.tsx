@@ -1,6 +1,5 @@
 import type { Metadata } from 'next'
 import Image from 'next/image'
-import Link from 'next/link'
 import { getSession } from '@/lib/auth/session'
 import { getPortalSession } from '@/lib/portal/session'
 import { ArrowRight } from 'lucide-react'
@@ -85,10 +84,10 @@ export default async function LandingPage() {
 
           <div className="mt-8 flex flex-col gap-3 [view-transition-name:landing-actions]">
             {resume ? (
-              <Link href={resume.href} className={primaryBtn}>
+              <TransitionLink href={resume.href} waitFor={staffSession ? '.dashboard-home' : undefined} className={primaryBtn}>
                 {resume.label}
                 <ArrowRight className="h-5 w-5 transition group-hover:translate-x-0.5" />
-              </Link>
+              </TransitionLink>
             ) : (
               <>
                 <TransitionLink href="/portal-ortu/login" className={primaryBtn}>

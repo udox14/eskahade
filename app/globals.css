@@ -660,3 +660,13 @@ body {
   --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
   --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
+
+/* Dashboard home: shortcut tiles rise in one by one on arrival. */
+@keyframes home-tile-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to   { opacity: 1; transform: none; }
+}
+.home-tile-in { animation: home-tile-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .home-tile-in { animation: none; }
+}

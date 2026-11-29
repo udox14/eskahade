@@ -10,13 +10,19 @@ import { usePathname, useRouter } from 'next/navigation'
  * once the new route has committed (signalled by <PageTransitionReady />,
  * mounted once in the root layout). Unsupported browsers and
  * reduced-motion users get a plain navigation.
+ *
+ * `waitFor` (a CSS selector) holds the transition until that element exists,
+ * so slow pages (e.g. the dashboard behind its loading skeleton) morph into
+ * their real content instead of the skeleton.
  */
 
-let pendingResolve: (() => void) | null = null
+type Pending = { resolve: () => void; waitFor?: string }
+let pending: Pending | null = null
 
 type StartViewTransition = (cb: () => Promise<void>) => unknown
+type TransitionOptions = { waitFor?: string; timeout?: number }
 
-export function runPageTransition(navigate: () => void) {
+export function runPageTransition(navigate: () => void, opts: TransitionOptions = {}) {
   const start = (document as Document & { startViewTransition?: StartViewTransition }).startViewTransition
   if (!start || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     navigate()
@@ -26,28 +32,45 @@ export function runPageTransition(navigate: () => void) {
     document,
     () =>
       new Promise<void>((resolve) => {
-        const done = () => {
-          if (pendingResolve === done) pendingResolve = null
-          resolve()
+        const entry: Pending = {
+          waitFor: opts.waitFor,
+          resolve: () => {
+            if (pending === entry) pending = null
+            resolve()
+          },
         }
-        pendingResolve = done
+        pending = entry
         navigate()
         // Never freeze the screen for long if the route is slow to commit.
-        window.setTimeout(done, 2500)
+        window.setTimeout(entry.resolve, opts.timeout ?? (opts.waitFor ? 4000 : 2500))
       }),
   )
 }
 
-/** Resolves a pending page transition when the route has changed. */
+/** Resolves a pending page transition when the route (and `waitFor` element) is ready. */
 export function PageTransitionReady() {
   const pathname = usePathname()
   useLayoutEffect(() => {
-    pendingResolve?.()
+    const current = pending
+    if (!current) return
+    if (!current.waitFor || document.querySelector(current.waitFor)) {
+      current.resolve()
+      return
+    }
+    const observer = new MutationObserver(() => {
+      if (document.querySelector(current.waitFor!)) {
+        observer.disconnect()
+        // Let the new content paint once before the snapshot is taken.
+        requestAnimationFrame(() => current.resolve())
+      }
+    })
+    observer.observe(document.body, { childList: true, subtree: true })
+    return () => observer.disconnect()
   }, [pathname])
   return null
 }
 
-type NavOptions = { replace?: boolean; refresh?: boolean }
+type NavOptions = { replace?: boolean; refresh?: boolean; waitFor?: string }
 
 export function usePageTransition() {
   const router = useRouter()
@@ -56,7 +79,7 @@ export function usePageTransition() {
       if (opts.replace) router.replace(href)
       else router.push(href)
       if (opts.refresh) router.refresh()
-    })
+    }, { waitFor: opts.waitFor })
 }
 
 /** next/link that animates with a page transition on plain clicks. */
@@ -64,8 +87,9 @@ export function TransitionLink({
   href,
   replace,
   onClick,
+  waitFor,
   ...props
-}: React.ComponentProps<typeof Link> & { href: string }) {
+}: React.ComponentProps<typeof Link> & { href: string; waitFor?: string }) {
   const go = usePageTransition()
   return (
     <Link
@@ -76,7 +100,7 @@ export function TransitionLink({
         onClick?.(e)
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
         e.preventDefault()
-        go(href, { replace: Boolean(replace) })
+        go(href, { replace: Boolean(replace), waitFor })
       }}
     />
   )
