@@ -129,3 +129,25 @@ export async function saveSuratKehadiranTtd(s: SuratKehadiranTtd) {
 
   return { success: true, data: { url, x, y, w, nama } }
 }
+
+/**
+ * Rincian per guru untuk lampiran surat kehadiran. Diproses berurutan supaya
+ * beban D1 tetap ringan saat mencetak banyak surat sekaligus.
+ */
+export async function getRekapDetailGuruBatch(
+  startDate: string,
+  endDate: string,
+  guruIds: string[],
+  marhalahId: string,
+  badalAsHadir: boolean,
+  tahunAjaranId: string = ''
+) {
+  const session = await getSession()
+  if (!session) return {}
+  const ids = Array.from(new Set((guruIds || []).map(String))).slice(0, 150)
+  const out: Record<string, Awaited<ReturnType<typeof hitungRekapDetailGuru>>> = {}
+  for (const id of ids) {
+    out[id] = await hitungRekapDetailGuru(startDate, endDate, id, marhalahId, badalAsHadir, tahunAjaranId)
+  }
+  return out
+}

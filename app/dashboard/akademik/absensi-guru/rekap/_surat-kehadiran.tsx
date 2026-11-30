@@ -1,13 +1,19 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Loader2, PenLine, Printer, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { useReactToPrint } from '@/lib/pdf/client'
 import { TtdEditorModal, type TtdValue } from '@/components/print/ttd-editor-modal'
-import { getRekapKinerjaGuru, getSuratKehadiranTtd, saveSuratKehadiranTtd } from './actions'
+import { getRekapDetailGuruBatch, getRekapKinerjaGuru, getSuratKehadiranTtd, saveSuratKehadiranTtd } from './actions'
 import { NAMA_BULAN } from './_ui-shared'
-import { SuratKehadiranLembar, type SuratGuruRow, type SuratTtd } from './_surat-kehadiran-view'
+import {
+  SuratKehadiranLampiran,
+  SuratKehadiranLembar,
+  type SuratDetail,
+  type SuratGuruRow,
+  type SuratTtd,
+} from './_surat-kehadiran-view'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -49,7 +55,17 @@ export function SuratKehadiranTab({
   const [rows, setRows] = useState<SuratGuruRow[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
-  const [loaded, setLoaded] = useState<{ bulanLabel: string; badalAsHadir: boolean } | null>(null)
+  const [loaded, setLoaded] = useState<{
+    bulanLabel: string
+    badalAsHadir: boolean
+    bulan: number
+    tahun: number
+    start: string
+    end: string
+  } | null>(null)
+  const [details, setDetails] = useState<Record<string, SuratDetail | null>>({})
+  const [preparing, setPreparing] = useState(false)
+  const [printPending, setPrintPending] = useState(false)
 
   const [ttd, setTtd] = useState<SuratTtd>({ url: '', x: 0, y: 0, w: 100, nama: 'Dr. KH. Aam Abdussalam, M.Pd.' })
   const [ttdOpen, setTtdOpen] = useState(false)
@@ -63,6 +79,7 @@ export function SuratKehadiranTab({
     setRows([])
     setSelected(new Set())
     setLoaded(null)
+    setDetails({})
   }, [bulan, tahun, marhalahId, tahunAjaranId, badalAsHadir])
 
   const tahunOptions = useMemo(() => {
@@ -81,7 +98,7 @@ export function SuratKehadiranTab({
       const sorted = [...res].sort((a, b) => a.persentase - b.persentase || a.nama.localeCompare(b.nama))
       setRows(sorted)
       setSelected(new Set(sorted.filter(r => r.persentase < ambang).map(r => String(r.id))))
-      setLoaded({ bulanLabel: `${NAMA_BULAN[bulan - 1]} ${tahun}`, badalAsHadir })
+      setLoaded({ bulanLabel: `${NAMA_BULAN[bulan - 1]} ${tahun}`, badalAsHadir, bulan, tahun, start, end })
       if (sorted.length === 0) toast.info('Tidak ada jadwal mengajar pada bulan ini.')
     } catch {
       toast.error('Gagal memuat rekap kehadiran.')
@@ -118,8 +135,36 @@ export function SuratKehadiranTab({
     setTtdOpen(false)
   }
 
+  // Rincian lampiran diambil saat cetak, hanya untuk guru yang dipilih dan
+  // belum pernah diambil pada parameter yang sama.
+  const cetak = async () => {
+    if (!loaded || terpilih.length === 0) return
+    const kurang = terpilih.map(r => String(r.id)).filter(id => !(id in details))
+    if (kurang.length > 0) {
+      setPreparing(true)
+      try {
+        const res = await getRekapDetailGuruBatch(loaded.start, loaded.end, kurang, marhalahId, loaded.badalAsHadir, tahunAjaranId)
+        setDetails(prev => ({ ...prev, ...(res as Record<string, SuratDetail | null>) }))
+      } catch {
+        toast.error('Gagal menyiapkan rincian lampiran.')
+        setPreparing(false)
+        return
+      }
+      setPreparing(false)
+    }
+    setPrintPending(true)
+  }
+
+  useEffect(() => {
+    if (!printPending) return
+    setPrintPending(false)
+    handlePrint()
+  }, [printPending, handlePrint])
+
   const meta = {
     bulanLabel: loaded?.bulanLabel ?? '',
+    tahun: loaded?.tahun ?? tahun,
+    bulan: loaded?.bulan ?? bulan,
     nomor,
     tanggalSurat: formatTanggalIndo(tanggalSurat),
     badalAsHadir: loaded?.badalAsHadir ?? badalAsHadir,
@@ -184,11 +229,12 @@ export function SuratKehadiranTab({
               <PenLine className="h-3.5 w-3.5" /> TTD Wakil Pimpinan
             </button>
             <button
-              onClick={() => handlePrint()}
-              disabled={terpilih.length === 0}
+              onClick={cetak}
+              disabled={terpilih.length === 0 || preparing}
               className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow hover:bg-indigo-700 disabled:opacity-50"
             >
-              <Printer className="h-3.5 w-3.5" /> Cetak Surat ({terpilih.length} guru)
+              {preparing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Printer className="h-3.5 w-3.5" />}
+              {preparing ? 'Menyiapkan rincian...' : `Cetak Surat (${terpilih.length} guru)`}
             </button>
           </div>
         </div>
@@ -263,7 +309,10 @@ export function SuratKehadiranTab({
             }
           `}</style>
           {terpilih.map(guru => (
-            <SuratKehadiranLembar key={guru.id} guru={guru} meta={meta} ttd={ttd} />
+            <Fragment key={guru.id}>
+              <SuratKehadiranLembar guru={guru} meta={meta} ttd={ttd} />
+              <SuratKehadiranLampiran guru={guru} meta={meta} detail={details[String(guru.id)] ?? null} />
+            </Fragment>
           ))}
         </div>
       </div>
