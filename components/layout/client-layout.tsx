@@ -164,6 +164,7 @@ export function ClientLayout({ children, userRole, userRoles, userName, avatarUr
       <div
         className={cn(
           "relative flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out h-full [--dashboard-sidebar-offset:0px]",
+          bottomNavShown ? "[--bn:calc(60px+var(--sab))] md:[--bn:0px]" : "[--bn:0px]",
           isCollapsed ? "md:pl-16 md:[--dashboard-sidebar-offset:4rem]" : "md:pl-60 md:[--dashboard-sidebar-offset:15rem]"
         )}
       >
@@ -200,7 +201,7 @@ export function ClientLayout({ children, userRole, userRoles, userName, avatarUr
         </div>}
 
         {/* MAIN CONTENT */}
-        <main ref={mainRef} className={cn("relative z-0 flex-1 overflow-y-auto scroll-smooth scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent", isDashboardHome ? "bg-white" : "bg-slate-50/50 px-4 pb-4 pt-[calc(1rem+var(--sat))] md:px-8 md:pb-8 md:pt-[calc(2rem+var(--sat))]")}>
+        <main ref={mainRef} className={cn("relative flex-1 overflow-y-auto scroll-smooth scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent", isDashboardHome ? "bg-white" : "bg-slate-50/50 px-4 pb-4 pt-[calc(1rem+var(--sat))] md:px-8 md:pb-8 md:pt-[calc(2rem+var(--sat))]")}>
           <div className={cn("w-full", isDashboardHome ? "min-h-full pb-[calc(60px+var(--sab))] md:pb-0" : "max-w-7xl mx-auto space-y-6 pb-[calc(60px+1rem+var(--sab))] md:pb-4 animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out")}>
             {showSetupReturn ? (
               <div className="no-print sticky top-0 z-30 flex justify-end">

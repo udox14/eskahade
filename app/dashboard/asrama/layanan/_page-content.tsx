@@ -838,7 +838,7 @@ export default function LayananAsramaPage({
       )}
 
       {isAnyFieldSaving && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 z-40">
+        <div className="fixed bottom-[calc(var(--bn)+1rem)] left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-3 z-40">
           <Loader2 className="w-4 h-4 animate-spin text-emerald-300" />
           <span className="font-medium text-sm">Menyimpan perubahan...</span>
         </div>

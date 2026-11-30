@@ -1,8 +1,9 @@
 'use client'
 
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
+import { useAutosave, AutosaveIndicator } from '@/lib/hooks/use-autosave'
 import { getKelasList, getAbsensiData, simpanAbsensi, getAbsensiGlobalA, getAsramaList, getMarhalahList } from './actions'
-import { Save, Calendar, Loader2, Trash2, FileSpreadsheet, X, Filter, ChevronDown, Smartphone, Table2, Search } from 'lucide-react'
+import { Calendar, Loader2, Trash2, FileSpreadsheet, X, Filter, ChevronDown, Smartphone, Table2, Search } from 'lucide-react'
 import { format } from 'date-fns'
 import { id } from 'date-fns/locale'
 import { toast } from 'sonner' // IMPORT WAJIB
@@ -14,6 +15,10 @@ type InputMode = 'table' | 'mobile'
 
 const STATUS_CYCLE = ['H', 'A', 'I', 'S'] as const
 const SESSION_LABEL: Record<SessionType, string> = { shubuh: 'S', ashar: 'A', maghrib: 'M' }
+
+type AbsensiPending =
+  | { type: 'row'; row: { riwayat_id: string; tanggal: string; shubuh: string; ashar: string; maghrib: string } }
+  | { type: 'libur'; item: { tanggal: string; sesi: SessionType; is_libur: boolean } }
 
 export default function AbsensiPage() {
   const [kelasList, setKelasList] = useState<any[]>([])
@@ -30,10 +35,22 @@ export default function AbsensiPage() {
   const [columnLiburMap, setColumnLiburMap] = useState<Record<string, boolean>>({})
   
   const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set())
-  const [hasLiburChanges, setHasLiburChanges] = useState(false)
+  // Salinan sinkron gridData: handler membangun payload dari sini (bukan dari state yang bisa basi).
+  const gridRef = useRef<Record<string, any>>({})
+
+  // Simpan otomatis (debounce + batch) — tidak ada tombol Simpan.
+  const autosave = useAutosave<AbsensiPending>({
+    save: async (items) => {
+      const rows = items.flatMap(i => (i.type === 'row' ? [i.row] : []))
+      const libur = items.flatMap(i => (i.type === 'libur' ? [i.item] : []))
+      const res = await simpanAbsensi(rows, libur)
+      if (res?.error) {
+        // Error dari server (mis. periode sudah final) tidak akan berhasil bila diulang.
+        toast.error('Absensi tidak tersimpan', { description: res.error })
+      }
+      return true
+    },
+  })
 
   const [showExportModal, setShowExportModal] = useState(false)
   const [exportSortBy, setExportSortBy] = useState<'asrama' | 'kelas'>('asrama')
@@ -87,12 +104,13 @@ export default function AbsensiPage() {
     setLoading(true)
     const loadToast = toast.loading("Memuat data absensi...")
 
-    getAbsensiData(selectedDate, { 
+    // Pastikan perubahan terakhir sudah tersimpan sebelum data diambil ulang.
+    autosave.flush().then(() => getAbsensiData(selectedDate, { 
       kelasId: kelasId, 
       asrama: selectedAsrama, 
       marhalahId: selectedMarhalah,
       jenisKelamin: kelasGender || undefined
-    }).then((data: any) => {
+    })).then((data: any) => {
       setDataSantri(data.santri || [])
       
       const grid: Record<string, any> = {}
@@ -106,6 +124,7 @@ export default function AbsensiPage() {
           }
         })
       }
+      gridRef.current = grid
       setGridData(grid)
       const nextLiburMap: Record<string, boolean> = {}
       ;(data.libur || []).forEach((item: { tanggal: string; sesi: SessionType }) => {
@@ -113,9 +132,6 @@ export default function AbsensiPage() {
       })
       setColumnLiburMap(nextLiburMap)
       setLoading(false)
-      setHasUnsavedChanges(false)
-      setDirtyKeys(new Set())
-      setHasLiburChanges(false)
       setHasLoaded(true)
       toast.dismiss(loadToast)
     }).catch((err: any) => {
@@ -130,39 +146,6 @@ export default function AbsensiPage() {
       loadData()
     }
   }, [selectedKelas, selectedAsrama, selectedMarhalah, selectedDate])
-
-  // EFFECT UNTUK WARNING KETIKA BELUM SAVE
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges) {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    
-    const handleClickAtag = (e: MouseEvent) => {
-      if (!hasUnsavedChanges) return
-      
-      const target = (e.target as Element).closest('a')
-      if (target && target.href) {
-        const isInternal = target.href.startsWith(window.location.origin)
-        if (isInternal && !window.confirm("Ada perubahan yang belum disimpan. Yakin ingin keluar dari halaman ini?")) {
-            e.preventDefault()
-            e.stopPropagation()
-        }
-      }
-    }
-
-    if (hasUnsavedChanges) {
-        window.addEventListener('beforeunload', handleBeforeUnload)
-        document.addEventListener('click', handleClickAtag, { capture: true })
-    }
-
-    return () => {
-        window.removeEventListener('beforeunload', handleBeforeUnload)
-        document.removeEventListener('click', handleClickAtag, { capture: true })
-    }
-  }, [hasUnsavedChanges])
 
   // Helper: Generate Array 7 Hari (Rabu - Selasa)
   const getDaysArray = () => {
@@ -210,31 +193,35 @@ export default function AbsensiPage() {
     const upperVal = value.toUpperCase()
     if (!['H', 'S', 'I', 'A', ''].includes(upperVal)) return
 
-    setHasUnsavedChanges(true)
-    const dirtyKey = `${santriId}-${dateStr}`
-    setDirtyKeys(prev => {
-      const next = new Set(prev)
-      next.add(dirtyKey)
-      return next
+    const prev = gridRef.current
+    const nextRow = {
+      ...(prev[santriId]?.[dateStr] || { shubuh: 'H', ashar: 'H', maghrib: 'H' }),
+      [session]: upperVal || 'H',
+    }
+    gridRef.current = { ...prev, [santriId]: { ...prev[santriId], [dateStr]: nextRow } }
+    setGridData(gridRef.current)
+    queueRow(santriId, dateStr, nextRow)
+  }
+
+  const queueRow = (santriId: string, dateStr: string, row: any) => {
+    // Selalu kirim ke server — server yang memutuskan upsert atau hapus (semua H = hapus).
+    autosave.mark(`row:${santriId}|${dateStr}`, {
+      type: 'row',
+      row: {
+        riwayat_id: santriId,
+        tanggal: dateStr,
+        shubuh: row?.shubuh || 'H',
+        ashar: row?.ashar || 'H',
+        maghrib: row?.maghrib || 'H',
+      },
     })
-    setGridData(prev => ({
-      ...prev,
-      [santriId]: {
-        ...prev[santriId],
-        [dateStr]: {
-          ...(prev[santriId]?.[dateStr] || { shubuh:'H', ashar:'H', maghrib:'H' }),
-          [session]: upperVal || 'H' 
-        }
-      }
-    }))
   }
 
   const toggleColumnLibur = (dateStr: string, session: SessionType) => {
     if (getApplicableSantriIds(dateStr, session).length === 0) return
     const key = `${dateStr}-${session}`
     const nextLibur = !columnLiburMap[key]
-    setHasUnsavedChanges(true)
-    setHasLiburChanges(true)
+    autosave.mark(`libur:${key}`, { type: 'libur', item: { tanggal: dateStr, sesi: session, is_libur: nextLibur } })
     setColumnLiburMap(prev => ({
       ...prev,
       [key]: nextLibur,
@@ -250,29 +237,21 @@ export default function AbsensiPage() {
 
   // Handler: Isi Satu Baris Full (A/S/I/H)
   const handleFillRow = (santriId: string, value: string) => {
-    setHasUnsavedChanges(true)
-    setDirtyKeys(prev => {
-      const next = new Set(prev)
-      days.forEach(day => next.add(`${santriId}-${day.dateStr}`))
-      return next
-    })
-    setGridData(prev => {
-      const currentSantriData = prev[santriId] ? JSON.parse(JSON.stringify(prev[santriId])) : {}
-      
-      days.forEach(day => {
-        if (!currentSantriData[day.dateStr]) {
-            currentSantriData[day.dateStr] = { shubuh: 'H', ashar: 'H', maghrib: 'H' }
+    const prev = gridRef.current
+    const currentSantriData = prev[santriId] ? JSON.parse(JSON.stringify(prev[santriId])) : {}
+    days.forEach(day => {
+      if (!currentSantriData[day.dateStr]) {
+        currentSantriData[day.dateStr] = { shubuh: 'H', ashar: 'H', maghrib: 'H' }
+      }
+      SESSIONS.forEach(session => {
+        if (!isHoliday(day.label, session)) {
+          currentSantriData[day.dateStr][session] = value
         }
-
-        SESSIONS.forEach(session => {
-          if (!isHoliday(day.label, session)) {
-            currentSantriData[day.dateStr][session] = value
-          }
-        })
       })
-
-      return { ...prev, [santriId]: currentSantriData }
+      queueRow(santriId, day.dateStr, currentSantriData[day.dateStr])
     })
+    gridRef.current = { ...prev, [santriId]: currentSantriData }
+    setGridData(gridRef.current)
     
     // Feedback visual kecil
     toast.success(`Set ${value === 'H' ? 'Reset' : value} seminggu`, { duration: 1000 })
@@ -335,86 +314,20 @@ export default function AbsensiPage() {
     }
   }
 
-  // Handler: Simpan
-  const handleSimpan = async () => {
-    if (dataSantri.length === 0) return
-    if (dirtyKeys.size === 0 && !hasLiburChanges) {
-      toast.info('Tidak ada perubahan untuk disimpan')
-      return
-    }
-
-    setSaving(true)
-    const loadToast = toast.loading("Menyimpan absensi...") // Toast Loading
-
-    const payload: any[] = []
-    
-    dataSantri.forEach(s => {
-      const santriGrid = gridData[s.id] || {}
-      days.forEach(day => {
-        if (!dirtyKeys.has(`${s.id}-${day.dateStr}`)) return
-        const dayData = santriGrid[day.dateStr]
-        if (dayData) {
-          const s_ = dayData.shubuh || 'H'
-          const a_ = dayData.ashar  || 'H'
-          const m_ = dayData.maghrib || 'H'
-          // Selalu kirim ke server — biar server yang putuskan upsert atau delete
-          // (termasuk baris semua H agar bisa hapus data lama yang salah input)
-          payload.push({
-            riwayat_id: s.id,
-            tanggal: day.dateStr,
-            shubuh: s_,
-            ashar: a_,
-            maghrib: m_
-          })
-        }
-      })
-    })
-
-    try {
-      const liburPayload = days.flatMap(day =>
-        SESSIONS
-          .filter(session => !isHoliday(day.label, session))
-          .map(session => ({
-            tanggal: day.dateStr,
-            sesi: session,
-            is_libur: Boolean(columnLiburMap[`${day.dateStr}-${session}`]),
-          }))
-      )
-      const res = await simpanAbsensi(payload, liburPayload)
-      if (res?.error) {
-        toast.error("Gagal menyimpan absensi", { description: res.error })
-        return
-      }
-      setDirtyKeys(new Set())
-      setHasUnsavedChanges(false)
-      setHasLiburChanges(false)
-      toast.success("Alhamdulillah!", { description: `Absensi berhasil disimpan (${res.saved ?? payload.length} baris).` })
-    } catch (err: any) {
-      toast.error("Gagal menyimpan absensi", { description: err?.message ?? 'Terjadi kesalahan saat menyimpan' })
-    } finally {
-      setSaving(false)
-      toast.dismiss(loadToast)
-    }
-  }
-
   const handleClassChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-      if (hasUnsavedChanges && !window.confirm("Ada absensi yang belum disave! Yakin ingin pindah kelas?")) return
       setSelectedKelas(e.target.value)
   }
 
   const handleMarhalahChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-      if (hasUnsavedChanges && !window.confirm("Ada absensi yang belum disave! Yakin ingin pindah marhalah?")) return
       setSelectedMarhalah(e.target.value)
       setSelectedKelas('') // Reset kelas jika marhalah ganti
   }
 
   const handleAsramaChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-      if (hasUnsavedChanges && !window.confirm("Ada absensi yang belum disave! Yakin ingin pindah asrama?")) return
       setSelectedAsrama(e.target.value)
   }
 
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-      if (hasUnsavedChanges && !window.confirm("Ada absensi yang belum disave! Yakin ingin ganti tanggal/pekan?")) return
       setSelectedDate(e.target.value)
   }
 
@@ -611,14 +524,7 @@ export default function AbsensiPage() {
               HP
             </button>
           </div>
-           <button 
-            onClick={handleSimpan} 
-            disabled={saving || dataSantri.length === 0}
-            className="bg-green-600 text-white px-8 py-3 rounded-2xl flex items-center gap-2 hover:bg-green-700 disabled:opacity-50 shadow-lg shadow-green-200 transition-all active:scale-[0.98] font-bold"
-          >
-            {saving ? <Loader2 className="w-5 h-4 animate-spin"/> : <Save className="w-5 h-4" />}
-            Simpan Absensi
-          </button>
+          <AutosaveIndicator status={autosave.status} pendingCount={autosave.pendingCount} onRetry={() => void autosave.flush()} />
         </div>
       </div>
 
@@ -926,16 +832,11 @@ export default function AbsensiPage() {
         </>
       )}
 
-      {hasLoaded && inputMode === 'mobile' && dataSantri.length > 0 && hasUnsavedChanges && (
-        <div className="fixed left-0 right-0 bottom-0 z-50 bg-white/95 border-t border-slate-200 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur">
-          <button
-            onClick={handleSimpan}
-            disabled={saving}
-            className="w-full bg-green-600 text-white py-3 rounded-2xl flex items-center justify-center gap-2 font-black shadow-lg shadow-green-200 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-            Simpan {dirtyKeys.size} perubahan
-          </button>
+      {hasLoaded && inputMode === 'mobile' && dataSantri.length > 0 && autosave.status !== 'idle' && (
+        <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(var(--bn)+0.75rem)] z-30 flex justify-center">
+          <div className="pointer-events-auto shadow-lg rounded-full bg-white">
+            <AutosaveIndicator status={autosave.status} pendingCount={autosave.pendingCount} onRetry={() => void autosave.flush()} />
+          </div>
         </div>
       )}
 

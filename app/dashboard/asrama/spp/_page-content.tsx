@@ -1423,7 +1423,7 @@ export default function SPPPage() {
       </div>
 
       {selectedMonths.length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-50 animate-in slide-in-from-bottom-4">
+        <div className="fixed bottom-[calc(var(--bn)+1.5rem)] left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-50 animate-in slide-in-from-bottom-4">
           <button onClick={handleBayar}
             className="w-full bg-slate-900 text-white py-4 rounded-xl shadow-2xl flex items-center justify-between px-6 hover:bg-black transition-transform active:scale-95">
             <div className="text-left">

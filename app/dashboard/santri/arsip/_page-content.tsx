@@ -697,7 +697,7 @@ export default function ArsipSantriPage() {
 
       {/* ══ FLOATING ACTION BAR ══ */}
       {tab === 'ARSIPKAN' && selectedArsip.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-lg px-4 z-50 animate-in slide-in-from-bottom-4">
+        <div className="fixed bottom-[calc(var(--bn)+1.5rem)] left-1/2 -translate-x-1/2 w-full max-w-lg px-4 z-50 animate-in slide-in-from-bottom-4">
           <div className="bg-gray-900 text-white rounded-2xl shadow-2xl px-6 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="bg-purple-500 w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm">{selectedArsip.size}</div>
@@ -715,7 +715,7 @@ export default function ArsipSantriPage() {
       )}
 
       {tab === 'DAFTAR_ARSIP' && activeGrup && selectedRestore.size > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-50 animate-in slide-in-from-bottom-4">
+        <div className="fixed bottom-[calc(var(--bn)+1.5rem)] left-1/2 -translate-x-1/2 w-full max-w-xl px-4 z-50 animate-in slide-in-from-bottom-4">
           <div className="bg-gray-900 text-white rounded-2xl shadow-2xl px-6 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="bg-green-500 w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm flex-shrink-0">{selectedRestore.size}</div>

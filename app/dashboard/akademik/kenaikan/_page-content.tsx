@@ -431,7 +431,7 @@ export default function KenaikanKelasPage() {
 
           {/* FLOATING ACTION BAR MANUAL MODE */}
           {totalPlacementsReady > 0 && (
-            <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[95%] md:w-auto md:min-w-[400px] bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center justify-between z-40 animate-in slide-in-from-bottom-5">
+            <div className="fixed bottom-[calc(var(--bn)+1rem)] left-1/2 -translate-x-1/2 w-[95%] md:w-auto md:min-w-[400px] bg-slate-900 text-white px-6 py-4 rounded-2xl shadow-2xl flex items-center justify-between z-40 animate-in slide-in-from-bottom-5">
               <div className="flex items-center gap-3">
                 <div className="bg-indigo-500 w-8 h-8 rounded-full flex items-center justify-center font-black text-white text-sm">
                   {totalPlacementsReady}

@@ -360,7 +360,7 @@ export default function AbsensiEhbPage() {
                 )}
             </div>
 
-            <div className="fixed bottom-0 left-0 right-0 px-4 py-3 bg-white/80 backdrop-blur-md border-t max-w-md mx-auto z-20">
+            <div className="fixed bottom-[var(--bn)] left-0 right-0 px-4 py-3 bg-white/80 backdrop-blur-md border-t max-w-md mx-auto z-20">
                 <p className="text-center text-xs font-bold text-slate-500">
                     Setiap perubahan langsung tersimpan
                 </p>

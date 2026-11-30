@@ -596,7 +596,7 @@ export default function AbsensiPengawasPageContent() {
             )}
           </div>
 
-          <div className="fixed bottom-0 left-0 right-0 px-4 py-3 bg-white/85 backdrop-blur-md border-t max-w-md mx-auto z-20">
+          <div className="fixed bottom-[var(--bn)] left-0 right-0 px-4 py-3 bg-white/85 backdrop-blur-md border-t max-w-md mx-auto z-20">
             <p className="text-center text-xs font-bold text-slate-500">
               Setiap perubahan langsung tersimpan
             </p>
@@ -605,7 +605,7 @@ export default function AbsensiPengawasPageContent() {
       )}
 
       {selectedBadalRow && selectedBadalDraft ? (
-        <div className="fixed inset-0 z-40 flex items-end justify-center bg-slate-950/40 px-0 sm:px-4">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/40 px-0 sm:px-4">
           <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 p-4">
             <div className="flex items-start justify-between gap-3 mb-4">
               <div>

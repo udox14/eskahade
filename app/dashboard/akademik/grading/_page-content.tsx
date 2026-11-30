@@ -517,7 +517,7 @@ function GradingWaliView({ headerExtra }: { headerExtra?: React.ReactNode } = {}
 
       {/* FLOATING ACTION BAR (Hanya muncul jika ada perubahan manual/dari excel) */}
       {totalPerubahan > 0 && (
-        <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[95%] md:w-auto md:min-w-[400px] bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl flex items-center justify-between z-40 animate-in slide-in-from-bottom-5">
+        <div className="fixed bottom-[calc(var(--bn)+1rem)] left-1/2 -translate-x-1/2 w-[95%] md:w-auto md:min-w-[400px] bg-slate-900 text-white px-5 py-4 rounded-2xl shadow-2xl flex items-center justify-between z-40 animate-in slide-in-from-bottom-5">
           <div className="flex items-center gap-3">
             <div className="bg-amber-400 w-7 h-7 md:w-8 md:h-8 rounded-full flex items-center justify-center font-black text-slate-900 text-xs md:text-sm">
               {totalPerubahan}

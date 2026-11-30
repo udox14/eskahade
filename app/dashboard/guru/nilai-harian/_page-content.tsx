@@ -1118,7 +1118,7 @@ export default function NilaiHarianContent() {
       )}
 
       {tab === 'input' && step === 'input' && (
-        <div className="fixed inset-x-0 bottom-14 z-30 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-2 px-3 sm:bottom-4">
+        <div className="fixed inset-x-0 bottom-[calc(var(--bn)+3.5rem)] z-30 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] items-center gap-2 px-3 sm:bottom-4">
           <div className="flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 shadow-lg">
             <span className={saveStatus === 'error' ? 'text-rose-600' : saveStatus === 'saving' ? 'text-amber-700' : 'text-emerald-700'}>
               {saveStatus === 'error' ? 'Gagal menyimpan' : saveStatus === 'saving' ? 'Menyimpan' : 'Tersimpan'}

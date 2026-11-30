@@ -1,6 +1,7 @@
 'use client'
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
+import { useAutosave, AutosaveIndicator } from '@/lib/hooks/use-autosave'
 import {
   getJurnalGuru,
   simpanAbsensiGuru,
@@ -59,6 +60,10 @@ const STATUS_CYCLE = ['H', 'A', 'B'] as const
 const SESSION_LABEL: Record<SessionType, string> = { shubuh: 'S', ashar: 'A', maghrib: 'M' }
 const SESSION_NAME: Record<SessionType, string> = { shubuh: 'Shubuh', ashar: 'Ashar', maghrib: 'Maghrib' }
 
+type GuruPending =
+  | { type: 'row'; row: { kelas_id: string; guru_id_wali: string | null; tanggal: string; shubuh: string; ashar: string; maghrib: string } }
+  | { type: 'libur'; item: { tanggal: string; sesi: SessionType; is_libur: boolean } }
+
 export default function AbsensiGuruPage() {
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0])
   
@@ -71,10 +76,23 @@ export default function AbsensiGuruPage() {
   const [gridData, setGridData] = useState<Record<string, any>>({})
   const [columnLiburMap, setColumnLiburMap] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(new Set())
-  const [hasLiburChanges, setHasLiburChanges] = useState(false)
+  // Salinan sinkron gridData agar payload dibangun dari nilai terbaru, bukan state basi.
+  const gridRef = useRef<Record<string, any>>({})
+
+  // Simpan otomatis (debounce + batch) — tidak ada tombol Simpan.
+  const autosave = useAutosave<GuruPending>({
+    save: async (items) => {
+      const rows = items.flatMap(i => (i.type === 'row' ? [i.row] : []))
+      const libur = items.flatMap(i => (i.type === 'libur' ? [i.item] : []))
+      const res = await simpanAbsensiGuru(rows, libur)
+      if (res?.error) {
+        // Error dari server tidak akan berhasil bila diulang; tampilkan dan lanjut.
+        toast.error('Jurnal tidak tersimpan', { description: res.error })
+      }
+      return true
+    },
+  })
+  const { mark: markAutosave } = autosave
   const [inputMode, setInputMode] = useState<InputMode>('table')
   const [mobileSearch, setMobileSearch] = useState('')
   const [showImportPanel, setShowImportPanel] = useState(false)
@@ -101,44 +119,11 @@ export default function AbsensiGuruPage() {
     window.localStorage.setItem('absensi-guru-input-mode', mode)
   }
 
-  // EFFECT UNTUK WARNING KETIKA BELUM SAVE
-  useEffect(() => {
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (hasUnsavedChanges) {
-        e.preventDefault()
-        e.returnValue = ''
-      }
-    }
-    
-    const handleClickAtag = (e: MouseEvent) => {
-      if (!hasUnsavedChanges) return
-      
-      const target = (e.target as Element).closest('a')
-      if (target && target.href) {
-        const isInternal = target.href.startsWith(window.location.origin)
-        if (isInternal && !window.confirm("Ada perubahan yang belum disimpan. Yakin ingin keluar dari halaman ini?")) {
-            e.preventDefault()
-            e.stopPropagation()
-        }
-      }
-    }
-
-    if (hasUnsavedChanges) {
-        window.addEventListener('beforeunload', handleBeforeUnload)
-        document.addEventListener('click', handleClickAtag, { capture: true })
-    }
-
-    return () => {
-        window.removeEventListener('beforeunload', handleBeforeUnload)
-        document.removeEventListener('click', handleClickAtag, { capture: true })
-    }
-  }, [hasUnsavedChanges])
-
   // Load Data
   const loadData = async () => {
-    if (hasUnsavedChanges && !window.confirm("Ada absensi yang belum disave! Yakin ingin menampilkan data baru?")) return
-    
     setLoading(true)
+    // Pastikan perubahan terakhir sudah tersimpan sebelum data diambil ulang.
+    await autosave.flush()
     const days = getDaysArray(selectedDate)
     const res = await getJurnalGuru(days[0].dateStr, days[6].dateStr, selectedMarhalah)
     
@@ -151,6 +136,7 @@ export default function AbsensiGuruPage() {
         maghrib: value?.maghrib === 'L' ? 'H' : (value?.maghrib || 'H'),
       }
     })
+    gridRef.current = sanitizedGrid
     setGridData(sanitizedGrid)
     const nextLiburMap: Record<string, boolean> = {}
     ;(res.libur || []).forEach((item: { tanggal: string; sesi: SessionType }) => {
@@ -159,9 +145,6 @@ export default function AbsensiGuruPage() {
     setColumnLiburMap(nextLiburMap)
     setLoading(false)
     setHasLoaded(true)
-    setHasUnsavedChanges(false)
-    setDirtyKeys(new Set())
-    setHasLiburChanges(false)
   }
 
   // --- LOGIC 1: ARRAY HARI ---
@@ -283,33 +266,37 @@ export default function AbsensiGuruPage() {
     const upperVal = value.toUpperCase()
     if (!['H', 'A', 'B', ''].includes(upperVal)) return
     
-    setHasUnsavedChanges(true)
     const key = `${kelasId}-${dateStr}`
-    setDirtyKeys(prev => {
-      const next = new Set(prev)
-      next.add(key)
-      return next
+    const nextRow = {
+      ...(gridRef.current[key] || { shubuh: '', ashar: '', maghrib: '' }),
+      [session]: upperVal || 'H',
+    }
+    gridRef.current = { ...gridRef.current, [key]: nextRow }
+    setGridData(gridRef.current)
+    const kelas = dataList.find(k => String(k.id) === String(kelasId))
+    markAutosave(`row:${key}`, {
+      type: 'row',
+      row: {
+        kelas_id: kelasId,
+        guru_id_wali: kelas ? (kelas.guru_maghrib_id || kelas.guru_ashar_id || kelas.guru_shubuh_id || null) : null,
+        tanggal: dateStr,
+        shubuh: nextRow.shubuh || 'H',
+        ashar: nextRow.ashar || 'H',
+        maghrib: nextRow.maghrib || 'H',
+      },
     })
-    setGridData(prev => ({
-      ...prev,
-      [key]: {
-        ...(prev[key] || { shubuh:'', ashar:'', maghrib:'' }),
-        [session]: upperVal || 'H'
-      }
-    }))
-  }, []) // Empty dependency karena state updater (setGridData) stabil
+  }, [dataList, markAutosave])
 
   const toggleColumnLibur = useCallback((dateStr: string, session: SessionType) => {
     if (getApplicableKelasIds(dateStr, session).length === 0) return
     const key = `${dateStr}-${session}`
     const nextLibur = !columnLiburMap[key]
-    setHasUnsavedChanges(true)
-    setHasLiburChanges(true)
+    markAutosave(`libur:${key}`, { type: 'libur', item: { tanggal: dateStr, sesi: session, is_libur: nextLibur } })
     setColumnLiburMap(prev => ({
       ...prev,
       [key]: nextLibur,
     }))
-  }, [columnLiburMap, getApplicableKelasIds])
+  }, [columnLiburMap, getApplicableKelasIds, markAutosave])
 
   const cycleCellValue = (kelasId: string, dateStr: string, session: SessionType) => {
     const current = gridData[`${kelasId}-${dateStr}`]?.[session] || 'H'
@@ -327,61 +314,6 @@ export default function AbsensiGuruPage() {
       getGuruGroups(k).some(group => group.name.toLowerCase().includes(q))
     )
   }, [dataList, mobileSearch])
-
-  const handleSimpan = async () => {
-    if (dirtyKeys.size === 0 && !hasLiburChanges) {
-      toast.info('Tidak ada perubahan untuk disimpan')
-      return
-    }
-
-    setSaving(true)
-    const loadToast = toast.loading("Menyimpan jurnal...")
-    const payload: any[] = []
-    
-    dataList.forEach(k => {
-      days.forEach(day => {
-        const key = `${k.id}-${day.dateStr}`
-        if (!dirtyKeys.has(key)) return
-        const val = gridData[key]
-        if (val) {
-          payload.push({
-            kelas_id: k.id,
-            guru_id_wali: k.guru_maghrib_id || k.guru_ashar_id || k.guru_shubuh_id || null,
-            tanggal: day.dateStr,
-            shubuh: val.shubuh || 'H',
-            ashar: val.ashar || 'H',
-            maghrib: val.maghrib || 'H'
-          })
-        }
-      })
-    })
-
-    try {
-      const liburPayload = days.flatMap(day =>
-        SESSIONS
-          .filter(session => !isLibur(day.dayName, session))
-          .map(session => ({
-            tanggal: day.dateStr,
-            sesi: session,
-            is_libur: Boolean(columnLiburMap[`${day.dateStr}-${session}`]),
-          }))
-      )
-      const res = await simpanAbsensiGuru(payload, liburPayload)
-      if (res?.error) {
-        toast.error("Gagal menyimpan", { description: res.error })
-        return
-      }
-      setDirtyKeys(new Set())
-      setHasUnsavedChanges(false)
-      setHasLiburChanges(false)
-      toast.success(`Jurnal tersimpan (${res.saved ?? payload.length} baris)`)
-    } catch (err: any) {
-      toast.error("Gagal menyimpan", { description: err?.message ?? 'Terjadi kesalahan saat menyimpan' })
-    } finally {
-      setSaving(false)
-      toast.dismiss(loadToast)
-    }
-  }
 
   const handleUploadImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -591,13 +523,7 @@ export default function AbsensiGuruPage() {
           </button>
 
           {hasLoaded && (
-            <button
-              onClick={handleSimpan}
-              disabled={saving}
-              className="bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold shadow hover:bg-indigo-800 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />} Simpan
-            </button>
+            <AutosaveIndicator status={autosave.status} pendingCount={autosave.pendingCount} onRetry={() => void autosave.flush()} />
           )}
         </div>
       </div>
@@ -961,16 +887,11 @@ export default function AbsensiGuruPage() {
       </div>
       )}
 
-      {hasLoaded && inputMode === 'mobile' && dataList.length > 0 && hasUnsavedChanges && (
-        <div className="fixed left-0 right-0 bottom-0 z-50 bg-white/95 border-t border-slate-200 p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur">
-          <button
-            onClick={handleSimpan}
-            disabled={saving}
-            className="w-full bg-indigo-700 text-white py-3 rounded-2xl flex items-center justify-center gap-2 font-black shadow-lg shadow-indigo-200 disabled:opacity-50"
-          >
-            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-            Simpan {dirtyKeys.size} perubahan
-          </button>
+      {hasLoaded && inputMode === 'mobile' && dataList.length > 0 && autosave.status !== 'idle' && (
+        <div className="no-print pointer-events-none fixed inset-x-0 bottom-[calc(var(--bn)+0.75rem)] z-30 flex justify-center">
+          <div className="pointer-events-auto shadow-lg rounded-full bg-white">
+            <AutosaveIndicator status={autosave.status} pendingCount={autosave.pendingCount} onRetry={() => void autosave.flush()} />
+          </div>
         </div>
       )}
     </div>

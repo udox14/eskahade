@@ -553,7 +553,7 @@ export default function VerifikasiPanggilanPage() {
       )}
 
       {Object.keys(drafts).length > 0 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-50">
+        <div className="fixed bottom-[calc(var(--bn)+1.5rem)] left-1/2 -translate-x-1/2 w-full max-w-md px-4 z-50">
           <button onClick={saveDrafts} disabled={saving} className="w-full rounded-2xl bg-slate-950 text-white px-5 py-4 shadow-2xl ring-4 ring-white flex items-center justify-between hover:bg-black disabled:opacity-60">
             <span className="flex items-center gap-3">
               <span className="w-9 h-9 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center font-black">{Object.keys(drafts).length}</span>

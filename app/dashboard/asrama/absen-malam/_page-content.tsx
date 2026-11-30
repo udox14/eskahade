@@ -1,8 +1,9 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect } from 'react'
+import { useAutosave, AutosaveIndicator } from '@/lib/hooks/use-autosave'
 import { getSessionInfo, getKamarsMalam, getDataAbsenMalamKamar, batchSaveAbsenMalam, tandaiSantriKembaliDariAbsenMalam } from './actions'
-import { Moon, Home, ChevronLeft, ChevronRight, Loader2, Lock, Save, CheckCircle, LogIn, MessageSquareText } from 'lucide-react'
+import { Moon, Home, ChevronLeft, ChevronRight, Loader2, Lock, LogIn, MessageSquareText } from 'lucide-react'
 import { toast } from 'sonner'
 import { SantriPhotoAvatar } from '@/components/ui/santri-photo-avatar'
 import { ROOM_REQUIRED_ASRAMA_LIST, isAsramaTanpaKamar } from '@/lib/asrama'
@@ -12,6 +13,8 @@ const ASRAMA_LIST = ROOM_REQUIRED_ASRAMA_LIST
 function todayStr() {
   return new Date().toISOString().slice(0, 10)
 }
+
+type MalamPending = { santri_id: string; status: string; keterangan: string; tanggal: string }
 
 export default function AbsenMalamPage() {
   const [asrama, setAsrama] = useState<string>(ASRAMA_LIST[0] || '')
@@ -30,9 +33,26 @@ export default function AbsenMalamPage() {
 
   const [localStatus, setLocalStatus] = useState<Record<string, string>>({})
   const [localKeterangan, setLocalKeterangan] = useState<Record<string, string>>({})
-  const [saving, setSaving] = useState(false)
   const [returningId, setReturningId] = useState<string | null>(null)
-  const [savedKamars, setSavedKamars] = useState<Set<string>>(new Set())
+
+  // Simpan otomatis (debounce + batch) — tidak ada tombol Simpan.
+  const autosave = useAutosave<MalamPending>({
+    save: async (items) => {
+      const byTanggal = new Map<string, MalamPending[]>()
+      for (const it of items) byTanggal.set(it.tanggal, [...(byTanggal.get(it.tanggal) || []), it])
+      for (const [tgl, list] of byTanggal) {
+        const res = await batchSaveAbsenMalam(
+          list.map(({ santri_id, status, keterangan }) => ({ santri_id, status, keterangan })),
+          tgl
+        )
+        if ('error' in res) {
+          // Error dari server tidak akan berhasil bila diulang; tampilkan dan lanjut.
+          toast.error(res.error)
+        }
+      }
+      return true
+    },
+  })
 
   useEffect(() => {
     getSessionInfo().then(s => {
@@ -48,7 +68,6 @@ export default function AbsenMalamPage() {
     setSantriKamar([])
     setKamarCache({})
     setKamarIdx(0)
-    setSavedKamars(new Set())
     getKamarsMalam(asrama).then(res => {
       setKamars(res)
       setLoadingKamars(false)
@@ -77,7 +96,8 @@ export default function AbsenMalamPage() {
 
     setLoadingKamar(true)
     setSantriKamar([])
-    getDataAbsenMalamKamar(asrama, kamar, tanggal).then(res => {
+    // Pastikan perubahan terakhir sudah tersimpan sebelum data kamar dibaca dari server.
+    autosave.flush().then(() => getDataAbsenMalamKamar(asrama, kamar, tanggal)).then(res => {
       setSantriKamar(res)
       setKamarCache(prev => ({ ...prev, [`${kamar}__${tanggal}`]: res }))
       const map: Record<string, string> = {}
@@ -97,14 +117,33 @@ export default function AbsenMalamPage() {
   const alfa  = santriKamar.filter(s => (localStatus[s.id] ?? 'HADIR') === 'ALFA').length
   const izin  = santriKamar.filter(s => (localStatus[s.id] ?? 'HADIR') === 'IZIN').length
 
+  const queueSave = (id: string, status: string, keterangan: string) => {
+    const santri = santriKamar.find(s => s.id === id)
+    // Izin otomatis yang di-override ALFA wajib beralasan (aturan server) — tunda sampai alasan terisi.
+    if (santri?.is_izin && status === 'ALFA' && !keterangan.trim()) return
+    autosave.mark(`${id}|${tanggal}`, { santri_id: id, status, keterangan, tanggal })
+    // Jaga cache kamar tetap sama dengan yang diedit supaya tidak tertimpa saat pindah kamar.
+    const cacheKey = `${activeKamar}__${tanggal}`
+    setKamarCache(prev => prev[cacheKey]
+      ? { ...prev, [cacheKey]: prev[cacheKey].map((s: any) => s.id === id ? { ...s, status, keterangan } : s) }
+      : prev)
+  }
+
   const toggle = (id: string) => {
-    setLocalStatus(prev => ({ ...prev, [id]: prev[id] === 'ALFA' ? 'HADIR' : 'ALFA' }))
-    setSavedKamars(prev => { const n = new Set(prev); n.delete(activeKamar); return n })
+    const next = localStatus[id] === 'ALFA' ? 'HADIR' : 'ALFA'
+    const santri = santriKamar.find(s => s.id === id)
+    const keterangan = localKeterangan[id] || ''
+    setLocalStatus(prev => ({ ...prev, [id]: next }))
+    if (santri?.is_izin && next === 'ALFA' && !keterangan.trim()) {
+      toast.info('Isi alasan override ALFA agar tersimpan.')
+      return
+    }
+    queueSave(id, next, keterangan)
   }
 
   const updateKeterangan = (id: string, value: string) => {
     setLocalKeterangan(prev => ({ ...prev, [id]: value }))
-    setSavedKamars(prev => { const n = new Set(prev); n.delete(activeKamar); return n })
+    queueSave(id, localStatus[id] || 'HADIR', value)
   }
 
   const markReturned = async (santriId: string) => {
@@ -129,35 +168,7 @@ export default function AbsenMalamPage() {
     setSantriKamar(updated)
     setLocalStatus(prev => ({ ...prev, [santriId]: 'HADIR' }))
     setKamarCache(prev => ({ ...prev, [`${activeKamar}__${tanggal}`]: updated }))
-    setSavedKamars(prev => { const n = new Set(prev); n.delete(activeKamar); return n })
     toast.success(res.message)
-  }
-
-  const saveKamar = async () => {
-    setSaving(true)
-    const records = santriKamar
-      .map(s => ({
-        santri_id: s.id,
-        status: localStatus[s.id] || 'HADIR',
-        keterangan: localKeterangan[s.id] || '',
-      }))
-    const res = await batchSaveAbsenMalam(records, tanggal)
-    setSaving(false)
-    if ('error' in res) { toast.error(res.error); return }
-    setSavedKamars(prev => new Set([...prev, activeKamar]))
-    // Update cache setelah save
-    const cacheKey = `${activeKamar}__${tanggal}`
-    setKamarCache(prev => ({
-      ...prev,
-      [cacheKey]: santriKamar.map(s => ({
-        ...s,
-        status: localStatus[s.id] || 'HADIR',
-        keterangan: localKeterangan[s.id] || '',
-      }))
-    }))
-    toast.success(`Kamar ${activeKamar} tersimpan`)
-    const nextIdx = kamars.findIndex((k, i) => i > kamarIdx && !savedKamars.has(k))
-    if (nextIdx !== -1) setKamarIdx(nextIdx)
   }
 
   return (
@@ -217,7 +228,7 @@ export default function AbsenMalamPage() {
             className="flex-1 bg-white border rounded-xl px-3 py-2 text-sm font-bold text-center outline-none shadow cursor-pointer">
             {kamars.map((k, i) => (
               <option key={k} value={i}>
-                {savedKamars.has(k) ? '✓ ' : ''}Kamar {k} ({/* jumlah tidak diketahui sebelum dibuka */}
+                Kamar {k} ({/* jumlah tidak diketahui sebelum dibuka */}
                 {kamarCache[`${k}__${tanggal}`]?.length ?? '?'} santri)
               </option>
             ))}
@@ -249,11 +260,6 @@ export default function AbsenMalamPage() {
           <div className="bg-slate-800 text-white px-4 py-3 flex justify-between items-center">
             <span className="font-black text-base">KAMAR {activeKamar}</span>
             <div className="flex items-center gap-2">
-              {savedKamars.has(activeKamar) && (
-                <span className="text-[10px] bg-green-500/30 text-green-300 font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3"/> Tersimpan
-                </span>
-              )}
               <span className="text-xs text-slate-400">{santriKamar.length} santri</span>
             </div>
           </div>
@@ -338,23 +344,15 @@ export default function AbsenMalamPage() {
 
       {/* FIXED BOTTOM */}
       {kamars.length > 0 && santriKamar.length > 0 && (
-        <div className="fixed bottom-0 left-0 right-0 px-4 pb-24 md:pb-6 pt-3 bg-gradient-to-t from-slate-100 to-transparent z-40">
+        <div className="fixed bottom-[var(--bn)] left-0 right-0 px-4 pb-6 pt-3 bg-gradient-to-t from-slate-100 to-transparent z-40">
           <div className="max-w-lg mx-auto flex gap-3">
             <button onClick={() => setKamarIdx(i => Math.max(0, i - 1))} disabled={kamarIdx === 0}
               className="p-3.5 bg-white border rounded-2xl shadow disabled:opacity-30 active:scale-90">
               <ChevronLeft className="w-5 h-5 text-slate-600"/>
             </button>
-            <button onClick={saveKamar} disabled={saving}
-              className={`flex-1 flex items-center justify-center gap-2 py-3.5 rounded-2xl font-black text-sm shadow-sm transition-all active:scale-95 ${
-                savedKamars.has(activeKamar) ? 'bg-green-600 text-white' : 'bg-slate-900 text-white'
-              }`}>
-              {saving
-                ? <Loader2 className="w-5 h-5 animate-spin"/>
-                : savedKamars.has(activeKamar)
-                  ? <><CheckCircle className="w-5 h-5"/> TERSIMPAN</>
-                  : <><Save className="w-5 h-5"/> SIMPAN KAMAR {activeKamar}</>
-              }
-            </button>
+            <div className="flex flex-1 items-center justify-center rounded-2xl border bg-white px-2 shadow">
+              <AutosaveIndicator status={autosave.status} pendingCount={autosave.pendingCount} onRetry={() => void autosave.flush()} />
+            </div>
             <button onClick={() => setKamarIdx(i => Math.min(kamars.length - 1, i + 1))} disabled={kamarIdx === kamars.length - 1}
               className="p-3.5 bg-white border rounded-2xl shadow disabled:opacity-30 active:scale-90">
               <ChevronRight className="w-5 h-5 text-slate-600"/>

@@ -1590,7 +1590,7 @@ export default function HafalanPageContent() {
           onClick={scrollMainToTop}
           aria-label="Scroll ke atas"
           title="Scroll ke atas"
-          className="fixed bottom-32 right-4 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition hover:border-emerald-300 hover:text-emerald-700 sm:bottom-20 sm:right-6"
+          className="fixed bottom-[calc(var(--bn)+8rem)] right-4 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition hover:border-emerald-300 hover:text-emerald-700 sm:bottom-20 sm:right-6"
         >
           <ArrowUp className="h-5 w-5" />
         </button>
@@ -1601,7 +1601,7 @@ export default function HafalanPageContent() {
           onClick={scrollToLastMemorized}
           aria-label="Scroll ke bagian terakhir yang dihafal"
           title="Scroll ke bagian terakhir yang dihafal"
-          className="fixed bottom-32 right-4 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition hover:border-emerald-300 hover:text-emerald-700 sm:bottom-20 sm:right-6"
+          className="fixed bottom-[calc(var(--bn)+8rem)] right-4 z-40 inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-lg transition hover:border-emerald-300 hover:text-emerald-700 sm:bottom-20 sm:right-6"
         >
           <ArrowDown className="h-5 w-5" />
         </button>
@@ -1609,7 +1609,7 @@ export default function HafalanPageContent() {
 
       {/* Sticky save status */}
       {selectedSantriId && step !== 'home' && step !== 'santri' && (
-        <div className="fixed bottom-20 right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-2 pointer-events-none sm:bottom-6 sm:right-6">
+        <div className="fixed bottom-[calc(var(--bn)+5rem)] right-4 z-40 flex max-w-[calc(100vw-2rem)] flex-wrap items-center justify-end gap-2 pointer-events-none sm:bottom-6 sm:right-6">
           {showUndo && (
             <button
               type="button"

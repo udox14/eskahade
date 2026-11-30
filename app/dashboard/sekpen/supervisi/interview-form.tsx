@@ -1222,7 +1222,7 @@ export default function InterviewForm({
       )}
 
       {/* ── 7. STICKY BOTTOM NAVIGATION BAR ── */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 sm:px-6 py-3 shadow-lg">
+      <div className="fixed bottom-[var(--bn)] left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200/90 px-4 sm:px-6 py-3 shadow-lg">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <button
             type="button"
