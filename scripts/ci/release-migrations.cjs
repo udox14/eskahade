@@ -18,6 +18,8 @@ const reviewed = {
   '0201_finance_kas_bank_menu.sql': 'd7b084615146d0930a52508096df7125c21507b6af520f55188bce06c0ec5614',
   '0202_notifications.sql': 'fbca4a06ebd7f24d0e3ecf1cda0ba63dd3f570bf680c5d24c484ff27dd13d83c',
   '0203_dashboard_home_backfill.sql': '722421e9dbd306410ceb5ec62b2644fe6eab3bd1b844c856ca022a15be1f4dcd',
+  '0204_d1_read_optimization_indexes.sql': '7d9aac83eb2711cb99b44ef8163b537998ecf58f519072c73092b4a2aafb4de8',
+  '0205_ehb_jadwal_cetak_override.sql': 'd192442e021ad2fca4db91ee49a6974b6c75bd7de9e513366ad951d53c767862',
 };
 
 function validateMigrationChanges(changes) {

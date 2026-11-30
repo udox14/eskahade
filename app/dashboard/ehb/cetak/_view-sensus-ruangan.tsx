@@ -82,8 +82,41 @@ function buildJamPages(rows: SensusRuanganItem[]): JamPage[] {
     }))
 }
 
-function SensusRoomCard({ room }: { room: RoomSummary }) {
+const COLUMN_COUNT = 3
+const COLUMN_HEIGHT_MM = 308
+const ROOM_GAP_MM = 2.2
+const HEAD_MM = 4.9
+const ROW_MM = 4.65
+
+function roomRowCount(room: RoomSummary) {
+  return Math.max(4, room.rows.length)
+}
+
+// Cari skala terbesar (<=1) agar semua ruangan muat di 3 kolom satu halaman.
+function computeFitScale(rooms: RoomSummary[]) {
+  for (let scale = 1; scale >= 0.4; scale -= 0.01) {
+    let col = 1
+    let used = 0
+    let ok = true
+    for (const room of rooms) {
+      const h = (HEAD_MM + roomRowCount(room) * ROW_MM + ROOM_GAP_MM) * scale
+      if (used + h > COLUMN_HEIGHT_MM) {
+        col += 1
+        used = 0
+      }
+      used += h
+      if (col > COLUMN_COUNT) { ok = false; break }
+    }
+    if (ok) return scale >= 1 ? 1 : Math.max(0.4, scale - 0.02)
+  }
+  return 0.4
+}
+
+function SensusRoomCard({ room, scale }: { room: RoomSummary; scale: number }) {
   const emptyRows = Math.max(0, 4 - room.rows.length)
+  const roomTableStyle = tableStyleFor(scale)
+  const roomHeadStyle = headStyleFor(scale)
+  const roomCellStyle = cellStyleFor(scale)
 
   return (
     <table style={roomTableStyle}>
@@ -116,6 +149,7 @@ function SensusRoomCard({ room }: { room: RoomSummary }) {
 }
 
 function SensusJamPrintPage({ page }: { page: JamPage }) {
+  const scale = computeFitScale(page.rooms)
   const semesterLabel = page.semester === 1 ? 'SEMESTER GANJIL' : 'SEMESTER GENAP'
 
   return (
@@ -147,18 +181,18 @@ function SensusJamPrintPage({ page }: { page: JamPage }) {
       </div>
 
       <div style={{
-        columnCount: 3,
+        columnCount: COLUMN_COUNT,
         columnGap: '10mm',
         columnFill: 'auto',
-        height: '309mm',
+        height: `${COLUMN_HEIGHT_MM + 1}mm`,
       }}>
         {page.rooms.map(room => (
           <div key={room.ruanganId} style={{
             breakInside: 'avoid',
             pageBreakInside: 'avoid',
-            marginBottom: '2.2mm',
+            marginBottom: `${ROOM_GAP_MM * scale}mm`,
           }}>
-            <SensusRoomCard room={room} />
+            <SensusRoomCard room={room} scale={scale} />
           </div>
         ))}
       </div>
@@ -174,37 +208,37 @@ function SensusPreview({ pages }: { pages: JamPage[] }) {
   )
 }
 
-const roomTableStyle: React.CSSProperties = {
+const tableStyleFor = (k: number): React.CSSProperties => ({
   width: '100%',
   borderCollapse: 'collapse',
   tableLayout: 'fixed',
   fontFamily: 'Arial, Helvetica, sans-serif',
-  fontSize: '7.8pt',
+  fontSize: `${7.8 * Math.max(k, 0.7)}pt`,
   color: '#000',
-}
+})
 
-const roomHeadStyle: React.CSSProperties = {
+const headStyleFor = (k: number): React.CSSProperties => ({
   border: '0.75pt solid #000',
-  height: '4.9mm',
+  height: `${HEAD_MM * k}mm`,
   padding: '0 1mm',
-  fontSize: '8pt',
+  fontSize: `${8 * Math.max(k, 0.7)}pt`,
   fontWeight: 800,
   textAlign: 'center',
   verticalAlign: 'middle',
-}
+})
 
-const roomCellStyle: React.CSSProperties = {
+const cellStyleFor = (k: number): React.CSSProperties => ({
   border: '0.75pt solid #000',
-  height: '4.65mm',
+  height: `${ROW_MM * k}mm`,
   padding: '0 1mm',
-  fontSize: '7.8pt',
+  fontSize: `${7.8 * Math.max(k, 0.7)}pt`,
   fontWeight: 400,
   lineHeight: 1,
   textAlign: 'center',
   verticalAlign: 'middle',
   whiteSpace: 'nowrap',
   overflow: 'hidden',
-}
+})
 
 const f4PortraitPageStyle = `
   @page { size: 216mm 330mm; margin: 0; }

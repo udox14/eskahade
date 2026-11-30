@@ -7,6 +7,9 @@ import { toast } from 'sonner'
 import {
   getActiveEventForCetak,
   getJadwalEhbCetakData,
+  getJadwalCetakOverrides,
+  saveJadwalCetakOverride,
+  clearJadwalCetakOverrides,
   type ActiveEvent,
   type JadwalEhbCetakItem,
   type JadwalEhbCetakKelas,
@@ -44,6 +47,9 @@ type JadwalOverrideRow = {
   sesiLabel: string
   columnLabel: string
   originalName: string
+  tanggalRaw: string
+  sesiId: number
+  columnId: string
 }
 
 function dayName(date: string) {
@@ -144,6 +150,9 @@ function buildOverrideRows(data: JadwalEhbCetakData): JadwalOverrideRow[] {
         sesiLabel: `Sesi ${sesi.nomor_sesi}`,
         columnLabel: column.label,
         originalName: getColumnMapel(jadwalMap, tanggal, sesi.id, column),
+        tanggalRaw: tanggal,
+        sesiId: sesi.id,
+        columnId: column.id,
       })).filter(row => row.originalName)
     ))
   ))
@@ -352,6 +361,8 @@ export function JadwalEhbView({ onBack }: { onBack: () => void }) {
   const [data, setData] = useState<JadwalEhbCetakData | null>(null)
   const [hasLoaded, setHasLoaded] = useState(false)
   const [printOverrides, setPrintOverrides] = useState<JadwalPrintOverrides>({})
+  // Override tersimpan yang nama kitab aslinya sudah berubah (tidak dipakai, hanya info)
+  const [staleOverrides, setStaleOverrides] = useState<Record<string, string>>({})
 
   const printRef = useRef<HTMLDivElement>(null)
   const handlePrint = useReactToPrint({
@@ -403,8 +414,34 @@ export function JadwalEhbView({ onBack }: { onBack: () => void }) {
     })
   }
 
-  const handleResetOverrides = () => {
+  const handleOverrideSave = (row: JadwalOverrideRow) => {
+    if (!event) return
+    const teks = (printOverrides[row.key] ?? '').trim()
+    setStaleOverrides(prev => {
+      if (!(row.key in prev)) return prev
+      const next = { ...prev }
+      delete next[row.key]
+      return next
+    })
+    saveJadwalCetakOverride({
+      eventId: event.id,
+      tanggal: row.tanggalRaw,
+      sesiId: row.sesiId,
+      columnId: row.columnId,
+      teks,
+      originalName: row.originalName,
+    }).catch(() => toast.error('Gagal menyimpan override'))
+  }
+
+  const handleResetOverrides = async () => {
+    if (!event) return
     setPrintOverrides({})
+    setStaleOverrides({})
+    try {
+      await clearJadwalCetakOverrides(event.id)
+    } catch {
+      toast.error('Gagal menghapus override')
+    }
   }
 
   const handleMuatPreview = async () => {
@@ -412,9 +449,25 @@ export function JadwalEhbView({ onBack }: { onBack: () => void }) {
     setLoadingData(true)
     setHasLoaded(false)
     try {
-      const loaded = await getJadwalEhbCetakData(event.id)
+      const [loaded, saved] = await Promise.all([
+        getJadwalEhbCetakData(event.id),
+        getJadwalCetakOverrides(event.id),
+      ])
       setData(loaded)
-      setPrintOverrides({})
+      // Pakai override tersimpan hanya jika nama kitab aslinya masih sama.
+      const currentRows = buildOverrideRows(loaded)
+      const originalByKey = new Map(currentRows.map(r => [r.key, r.originalName]))
+      const active: JadwalPrintOverrides = {}
+      const stale: Record<string, string> = {}
+      saved.forEach(o => {
+        const key = buildOverrideKey(o.tanggal, o.sesi_id, o.column_id)
+        const current = originalByKey.get(key)
+        if (current === undefined) return
+        if (current === o.original_name) active[key] = o.teks
+        else stale[key] = o.teks
+      })
+      setPrintOverrides(active)
+      setStaleOverrides(stale)
       setHasLoaded(true)
       if (!loaded.event?.tanggal_mulai || !loaded.event?.tanggal_selesai) {
         toast.error('Rentang tanggal event belum tersedia')
@@ -518,7 +571,8 @@ export function JadwalEhbView({ onBack }: { onBack: () => void }) {
                     <input
                       value={printOverrides[row.key] ?? ''}
                       onChange={event => handleOverrideChange(row.key, event.target.value)}
-                      placeholder="Nama kitab untuk cetak"
+                      onBlur={() => handleOverrideSave(row)}
+                      placeholder={staleOverrides[row.key] ? `Kitab asli berubah — dulu: ${staleOverrides[row.key]}` : 'Nama kitab untuk cetak'}
                       className="text-xs border rounded-lg px-3 py-2 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                     />
                   </div>

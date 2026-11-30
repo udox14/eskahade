@@ -307,32 +307,21 @@ export async function getKamarOverview(asrama?: string | null) {
       [currentAsrama, currentAsrama, currentAsrama, currentAsrama, currentAsrama, currentAsrama, currentAsrama]
     ),
     query<SantriKamarRow>(
-      `SELECT s.id, s.nis, s.nama_lengkap, s.foto_url, s.asrama, s.kamar, s.sekolah, s.kelas_sekolah, s.no_wa_ortu, s.kab_kota,
+      `WITH pending_keluar AS (
+         SELECT sk.santri_id, sk.id, sk.tanggal_tandai, sk.catatan,
+                ROW_NUMBER() OVER (PARTITION BY sk.santri_id ORDER BY sk.created_at DESC, sk.rowid DESC) AS rn
+         FROM santri_keluar_tandai sk
+         WHERE sk.status = 'pending'
+       )
+       SELECT s.id, s.nis, s.nama_lengkap, s.foto_url, s.asrama, s.kamar, s.sekolah, s.kelas_sekolah, s.no_wa_ortu, s.kab_kota,
               k.nama_kelas,
-              (
-                SELECT sk.id
-                FROM santri_keluar_tandai sk
-                WHERE sk.santri_id = s.id AND sk.status = 'pending'
-                ORDER BY sk.created_at DESC
-                LIMIT 1
-              ) AS pending_keluar_id,
-              (
-                SELECT sk.tanggal_tandai
-                FROM santri_keluar_tandai sk
-                WHERE sk.santri_id = s.id AND sk.status = 'pending'
-                ORDER BY sk.created_at DESC
-                LIMIT 1
-              ) AS pending_keluar_tanggal,
-              (
-                SELECT sk.catatan
-                FROM santri_keluar_tandai sk
-                WHERE sk.santri_id = s.id AND sk.status = 'pending'
-                ORDER BY sk.created_at DESC
-                LIMIT 1
-              ) AS pending_keluar_catatan
+              pk.id AS pending_keluar_id,
+              pk.tanggal_tandai AS pending_keluar_tanggal,
+              pk.catatan AS pending_keluar_catatan
        FROM santri s
        LEFT JOIN riwayat_pendidikan rp ON rp.santri_id = s.id AND rp.status_riwayat = 'aktif'
        LEFT JOIN kelas k ON k.id = rp.kelas_id
+       LEFT JOIN pending_keluar pk ON pk.santri_id = s.id AND pk.rn = 1
        WHERE s.status_global = 'aktif' AND s.asrama = ?`,
       [currentAsrama]
     ),

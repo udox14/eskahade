@@ -217,17 +217,19 @@ async function ensureGuruFeatureSchemaOnce() {
   // bootstrap below for databases that have not received migrations 0076–0080.
   const schema = await queryOne<{ ready: number }>(`
     SELECT (
-      (SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN (
-        'nilai_harian_sesi', 'nilai_harian_detail', 'hafalan_paket',
-        'hafalan_paket_marhalah', 'hafalan_bab', 'hafalan_blok', 'hafalan_progress'
-      )) = 7
-      AND (SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN (
-        'idx_nilai_harian_sesi_kelas', 'idx_nilai_harian_detail_sesi',
-        'idx_hafalan_paket_lookup', 'idx_hafalan_paket_marhalah_lookup',
-        'idx_hafalan_bab_lookup', 'idx_hafalan_bab_paket', 'idx_hafalan_bab_parent',
-        'idx_hafalan_blok_bab', 'idx_hafalan_blok_ref',
-        'idx_hafalan_progress_riwayat', 'idx_hafalan_progress_santri', 'idx_hafalan_progress_scope'
-      )) = 12
+      (SELECT COUNT(*) FROM sqlite_master WHERE (
+        (type = 'table' AND name IN (
+          'nilai_harian_sesi', 'nilai_harian_detail', 'hafalan_paket',
+          'hafalan_paket_marhalah', 'hafalan_bab', 'hafalan_blok', 'hafalan_progress'
+        ))
+        OR (type = 'index' AND name IN (
+          'idx_nilai_harian_sesi_kelas', 'idx_nilai_harian_detail_sesi',
+          'idx_hafalan_paket_lookup', 'idx_hafalan_paket_marhalah_lookup',
+          'idx_hafalan_bab_lookup', 'idx_hafalan_bab_paket', 'idx_hafalan_bab_parent',
+          'idx_hafalan_blok_bab', 'idx_hafalan_blok_ref',
+          'idx_hafalan_progress_riwayat', 'idx_hafalan_progress_santri', 'idx_hafalan_progress_scope'
+        ))
+      )) = 19
       AND (SELECT COUNT(*) FROM pragma_table_info('hafalan_bab')
         WHERE name IN ('parent_id', 'paket_id')) = 2
       AND (SELECT COUNT(*) FROM pragma_table_info('hafalan_blok') WHERE name = 'ref') = 1

@@ -172,14 +172,39 @@ export function generateDashboardPeriodList(): Array<{ value: string; label: str
 }
 
 /**
+ * Menghasilkan batas rentang ISO [start, end) untuk satu bulan YYYY-MM
+ * agar SQLite/D1 dapat memakai B-tree range seek alih-alih full scan `LIKE ?`.
+ */
+function monthBounds(period: string): [string, string] {
+  const match = /^(\d{4})-(\d{2})$/.exec(period)
+  if (!match) return [period, `${period}\uffff`]
+  const year = parseInt(match[1], 10)
+  const month = parseInt(match[2], 10)
+  const nextYear = month === 12 ? year + 1 : year
+  const nextMonth = month === 12 ? 1 : month + 1
+  return [period, `${String(nextYear).padStart(4, '0')}-${String(nextMonth).padStart(2, '0')}`]
+}
+
+/**
+ * Menghasilkan batas rentang ISO [start, end) untuk satu hari YYYY-MM-DD.
+ */
+function dayBounds(ymd: string): [string, string] {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
+  if (!match) return [ymd, `${ymd}\uffff`]
+  const next = new Date(Date.UTC(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10) + 1))
+  return [ymd, next.toISOString().slice(0, 10)]
+}
+
+/**
  * Mengambil ringkasan eksekutif KPI Keuangan untuk periode yang dipilih.
  * Memisahkan kas pesantren secara mutlak dari uang jajan (titipan santri).
  */
 export async function getExecutiveFinanceKpi(periodInput?: string): Promise<FinanceDashboardKpi> {
-  const currentMonth = new Date().toISOString().slice(0, 7)
+  const nowIso = new Date().toISOString()
+  const currentMonth = nowIso.slice(0, 7)
   const period = periodInput || currentMonth
-  const periodPrefix = `${period}%`
-  const todayPrefix = `${new Date().toISOString().slice(0, 10)}%`
+  const [periodStart, periodEnd] = monthBounds(period)
+  const [todayStart, todayEnd] = dayBounds(nowIso.slice(0, 10))
 
   // Eksekusi seluruh KPI Kas Pesantren, Uang Jajan, Kasir, dan Mismatch secara paralel
   const [
@@ -206,27 +231,28 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
       pending_settlement_count: number
     }>(
       `SELECT
-         COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' THEN a.amount ELSE 0 END), 0) AS total_penerimaan,
-         COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel IN ('BRI', 'TRANSFER') THEN a.amount ELSE 0 END), 0) AS online_penerimaan,
-         COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel = 'CASH' THEN a.amount ELSE 0 END), 0) AS cash_penerimaan,
-         COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel IN ('BRI', 'TRANSFER') AND p.status = 'SETTLED' THEN a.amount ELSE 0 END), 0) AS settled_amount,
-         COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel IN ('BRI', 'TRANSFER') AND p.status = 'PAID' THEN a.amount ELSE 0 END), 0) AS pending_settlement_amount,
-         COALESCE(COUNT(DISTINCT CASE WHEN p.fund_management = 'KOPERASI' AND p.channel IN ('BRI', 'TRANSFER') AND p.status = 'PAID' THEN p.id ELSE NULL END), 0) AS pending_settlement_count
-       FROM finance_allocations a
-       JOIN finance_payments p ON a.payment_id = p.id
-       WHERE a.target_type = 'OBLIGATION'
+         COALESCE(SUM(a.amount), 0) AS total_penerimaan,
+         COALESCE(SUM(CASE WHEN p.channel IN ('BRI', 'TRANSFER') THEN a.amount ELSE 0 END), 0) AS online_penerimaan,
+         COALESCE(SUM(CASE WHEN p.channel = 'CASH' THEN a.amount ELSE 0 END), 0) AS cash_penerimaan,
+         COALESCE(SUM(CASE WHEN p.channel IN ('BRI', 'TRANSFER') AND p.status = 'SETTLED' THEN a.amount ELSE 0 END), 0) AS settled_amount,
+         COALESCE(SUM(CASE WHEN p.channel IN ('BRI', 'TRANSFER') AND p.status = 'PAID' THEN a.amount ELSE 0 END), 0) AS pending_settlement_amount,
+         COALESCE(COUNT(DISTINCT CASE WHEN p.channel IN ('BRI', 'TRANSFER') AND p.status = 'PAID' THEN p.id ELSE NULL END), 0) AS pending_settlement_count
+       FROM finance_payments p
+       JOIN finance_allocations a ON a.payment_id = p.id
+       WHERE p.fund_management = 'KOPERASI'
+         AND p.paid_at >= ? AND p.paid_at < ?
          AND p.correction_status != 'FULLY_CORRECTED'
-         AND p.paid_at LIKE ?`,
-      [periodPrefix]
+         AND a.target_type = 'OBLIGATION'`,
+      [periodStart, periodEnd]
     ),
 
     // 2. KAS PESANTREN: Penyaluran (Dana Sudah Disalurkan vs Dana Siap Disalurkan di Pool)
     queryOne<{ total_disbursed: number }>(
       `SELECT COALESCE(SUM(di.amount), 0) AS total_disbursed
-       FROM finance_distribution_items di
-       JOIN finance_distributions d ON d.id = di.distribution_id
-       WHERE d.transferred_at LIKE ?`,
-      [periodPrefix]
+       FROM finance_distributions d
+       JOIN finance_distribution_items di ON di.distribution_id = d.id
+       WHERE d.transferred_at >= ? AND d.transferred_at < ?`,
+      [periodStart, periodEnd]
     ),
 
     queryOne<{ ready_to_disburse: number }>(
@@ -237,11 +263,11 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
            WHERE di.allocation_id = a.id
          ), 0)
        ), 0) AS ready_to_disburse
-       FROM finance_allocations a
-       JOIN finance_payments p ON a.payment_id = p.id
-       WHERE a.target_type = 'OBLIGATION'
+       FROM finance_payments p
+       JOIN finance_allocations a ON a.payment_id = p.id
+       WHERE p.fund_management = 'KOPERASI'
          AND p.correction_status != 'FULLY_CORRECTED'
-         AND p.fund_management = 'KOPERASI'
+         AND a.target_type = 'OBLIGATION'
          AND a.amount > COALESCE((
            SELECT SUM(di.amount)
            FROM finance_distribution_items di
@@ -256,19 +282,14 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
       santri_menunggak_count: number
     }>(
       `SELECT
-         COALESCE(SUM(amount_expected - amount_exempted - amount_paid), 0) AS total_tunggakan,
-         COUNT(DISTINCT santri_id) AS santri_menunggak_count
-       FROM finance_obligations
-       WHERE status IN ('UNPAID', 'PARTIALLY_PAID')
-         AND (period <= ? OR period = 'LIFETIME')
-         AND ${nonBillableSantriSqlPredicate(
-           '(SELECT s.asrama FROM santri s WHERE s.id = finance_obligations.santri_id)'
-         )}
-         AND ${nonBillableItemSqlPredicate(
-           '(SELECT s.asrama FROM santri s WHERE s.id = finance_obligations.santri_id)',
-           '(SELECT s.kategori_santri FROM santri s WHERE s.id = finance_obligations.santri_id)',
-           'finance_obligations.item_type'
-         )}`,
+         COALESCE(SUM(o.amount_expected - o.amount_exempted - o.amount_paid), 0) AS total_tunggakan,
+         COUNT(DISTINCT o.santri_id) AS santri_menunggak_count
+       FROM finance_obligations o
+       LEFT JOIN santri s ON s.id = o.santri_id
+       WHERE o.status IN ('UNPAID', 'PARTIALLY_PAID')
+         AND (o.period <= ? OR o.period = 'LIFETIME')
+         AND ${nonBillableSantriSqlPredicate('s.asrama')}
+         AND ${nonBillableItemSqlPredicate('s.asrama', 's.kategori_santri', 'o.item_type')}`,
       [period]
     ),
 
@@ -294,9 +315,9 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
          COALESCE(SUM(CASE WHEN wl.direction = 'OUT' AND wl.movement_type IN ('WITHDRAWAL_LOKET', 'WITHDRAWAL_KOLEKTIF') THEN wl.amount WHEN wl.movement_type = 'WITHDRAWAL_KOLEKTIF_RETURN' THEN -wl.amount ELSE 0 END), 0) AS withdrawal_period
        FROM finance_wallet_ledger wl
        JOIN santri s ON s.id = wl.santri_id
-       WHERE wl.created_at LIKE ?
+       WHERE wl.created_at >= ? AND wl.created_at < ?
          AND ${nonBillableSantriSqlPredicate('s.asrama')}`,
-      [periodPrefix]
+      [periodStart, periodEnd]
     ),
 
     queryOne<{ active_count: number }>(
@@ -330,11 +351,11 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
        FROM (
          SELECT 'IN' AS direction, p.gross_amount AS amount
          FROM finance_payments p
-         WHERE p.channel = 'CASH' AND p.paid_at LIKE ?
+         WHERE p.channel = 'CASH' AND p.paid_at >= ? AND p.paid_at < ?
          UNION ALL
          SELECT wl.direction, wl.amount
          FROM finance_wallet_ledger wl
-         WHERE wl.cash_session_id IS NOT NULL AND wl.created_at LIKE ?
+         WHERE wl.cash_session_id IS NOT NULL AND wl.created_at >= ? AND wl.created_at < ?
            AND (
              (wl.direction = 'IN' AND wl.movement_type = 'TOPUP_CASH'
               AND NOT EXISTS (SELECT 1 FROM finance_payments p WHERE p.id = wl.reference_id OR p.payment_number = wl.reference_id))
@@ -344,7 +365,7 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
              (wl.direction = 'IN' AND wl.movement_type = 'WITHDRAWAL_KOLEKTIF_RETURN')
            )
        )`,
-      [todayPrefix, todayPrefix]
+      [todayStart, todayEnd, todayStart, todayEnd]
     ),
 
     // 6. INDIKATOR SELISIH & REKONSILIASI (Mismatch Detection)
@@ -456,7 +477,7 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
 }> {
   const currentMonth = new Date().toISOString().slice(0, 7)
   const period = periodInput || currentMonth
-  const periodPrefix = `${period}%`
+  const [periodStart, periodEnd] = monthBounds(period)
 
   // 1. Tren Bulanan (6 bulan berakhir pada periode yang dipilih)
   const now = new Date()
@@ -472,56 +493,61 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
     monthList.push(`${y}-${m}`)
   }
 
-  // Eksekusi tren 6 bulan, komposisi kanal, dan komposisi item secara paralel
-  const trendPromises = monthList.map(async (m) => {
-    const mPrefix = `${m}%`
-    const row = await queryOne<{
-      penerimaan: number
-      disbursed: number
-      uang_jajan_in: number
-    }>(
-      `SELECT
-          (SELECT COALESCE(SUM(a.amount), 0)
-           FROM finance_allocations a
-           JOIN finance_payments p ON a.payment_id = p.id
-           WHERE a.target_type = 'OBLIGATION'
-             AND p.correction_status != 'FULLY_CORRECTED'
-             AND p.fund_management = 'KOPERASI'
-             AND p.paid_at LIKE ?) AS penerimaan,
-          (SELECT COALESCE(SUM(di.amount), 0)
-           FROM finance_distribution_items di
-           JOIN finance_distributions d ON d.id = di.distribution_id
-           WHERE d.transferred_at LIKE ?) AS disbursed,
-          (SELECT COALESCE(SUM(amount), 0)
-           FROM finance_wallet_ledger
-           WHERE direction = 'IN'
-             AND movement_type IN ('TOPUP_ONLINE', 'TOPUP_CASH', 'TOPUP_TRANSFER')
-             AND created_at LIKE ?) AS uang_jajan_in`,
-      [mPrefix, mPrefix, mPrefix]
-    )
+  const trendStart = monthList[0]
+  const [, trendEnd] = monthBounds(monthList[monthList.length - 1])
 
-    return {
-      month: m,
-      monthLabel: formatPeriodLabel(m),
-      penerimaanPesantren: row?.penerimaan ?? 0,
-      penyaluranDana: row?.disbursed ?? 0,
-      uangJajanIn: row?.uang_jajan_in ?? 0,
-    }
-  })
+  // Eksekusi tren 6 bulan dalam 1 range-pass per tabel + komposisi kanal & item secara paralel
+  const trendPenerimaanPromise = query<{ month: string; total: number }>(
+    `SELECT
+       substr(p.paid_at, 1, 7) AS month,
+       COALESCE(SUM(a.amount), 0) AS total
+     FROM finance_payments p
+     JOIN finance_allocations a ON a.payment_id = p.id
+     WHERE p.fund_management = 'KOPERASI'
+       AND p.paid_at >= ? AND p.paid_at < ?
+       AND p.correction_status != 'FULLY_CORRECTED'
+       AND a.target_type = 'OBLIGATION'
+     GROUP BY substr(p.paid_at, 1, 7)`,
+    [trendStart, trendEnd]
+  )
+
+  const trendDisbursedPromise = query<{ month: string; total: number }>(
+    `SELECT
+       substr(d.transferred_at, 1, 7) AS month,
+       COALESCE(SUM(di.amount), 0) AS total
+     FROM finance_distributions d
+     JOIN finance_distribution_items di ON di.distribution_id = d.id
+     WHERE d.transferred_at >= ? AND d.transferred_at < ?
+     GROUP BY substr(d.transferred_at, 1, 7)`,
+    [trendStart, trendEnd]
+  )
+
+  const trendWalletPromise = query<{ month: string; total: number }>(
+    `SELECT
+       substr(created_at, 1, 7) AS month,
+       COALESCE(SUM(amount), 0) AS total
+     FROM finance_wallet_ledger
+     WHERE direction = 'IN'
+       AND movement_type IN ('TOPUP_ONLINE', 'TOPUP_CASH', 'TOPUP_TRANSFER')
+       AND created_at >= ? AND created_at < ?
+     GROUP BY substr(created_at, 1, 7)`,
+    [trendStart, trendEnd]
+  )
 
   const channelPromise = queryOne<{
     online_sum: number
     cash_sum: number
   }>(
     `SELECT
-       COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel IN ('BRI', 'TRANSFER') THEN a.amount ELSE 0 END), 0) AS online_sum,
-       COALESCE(SUM(CASE WHEN p.fund_management = 'KOPERASI' AND p.channel = 'CASH' THEN a.amount ELSE 0 END), 0) AS cash_sum
-     FROM finance_allocations a
-     JOIN finance_payments p ON a.payment_id = p.id
-     WHERE a.target_type = 'OBLIGATION'
+       COALESCE(SUM(CASE WHEN p.channel IN ('BRI', 'TRANSFER') THEN a.amount ELSE 0 END), 0) AS online_sum,
+       COALESCE(SUM(CASE WHEN p.channel = 'CASH' THEN a.amount ELSE 0 END), 0) AS cash_sum
+     FROM finance_payments p
+     JOIN finance_allocations a ON a.payment_id = p.id
+     WHERE p.fund_management = 'KOPERASI'
+       AND p.paid_at >= ? AND p.paid_at < ?
        AND p.correction_status != 'FULLY_CORRECTED'
-       AND p.paid_at LIKE ?`,
-    [periodPrefix]
+       AND a.target_type = 'OBLIGATION'`,
+    [periodStart, periodEnd]
   )
 
   const itemPromise = query<{
@@ -531,22 +557,36 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
     `SELECT
        a.item_type,
        COALESCE(SUM(a.amount), 0) AS total_amount
-     FROM finance_allocations a
-     JOIN finance_payments p ON a.payment_id = p.id
-     WHERE a.target_type = 'OBLIGATION'
+     FROM finance_payments p
+     JOIN finance_allocations a ON a.payment_id = p.id
+     WHERE p.fund_management = 'KOPERASI'
+       AND p.paid_at >= ? AND p.paid_at < ?
        AND p.correction_status != 'FULLY_CORRECTED'
-       AND p.fund_management = 'KOPERASI'
-       AND p.paid_at LIKE ?
+       AND a.target_type = 'OBLIGATION'
      GROUP BY a.item_type
      ORDER BY total_amount DESC`,
-    [periodPrefix]
+    [periodStart, periodEnd]
   )
 
-  const [trends, channelRow, itemRows] = await Promise.all([
-    Promise.all(trendPromises),
+  const [penerimaanRows, disbursedRows, walletRows, channelRow, itemRows] = await Promise.all([
+    trendPenerimaanPromise,
+    trendDisbursedPromise,
+    trendWalletPromise,
     channelPromise,
     itemPromise,
   ])
+
+  const penerimaanMap = new Map(penerimaanRows.map((r) => [r.month, r.total]))
+  const disbursedMap = new Map(disbursedRows.map((r) => [r.month, r.total]))
+  const walletMap = new Map(walletRows.map((r) => [r.month, r.total]))
+
+  const trends: MonthlyTrendItem[] = monthList.map((m) => ({
+    month: m,
+    monthLabel: formatPeriodLabel(m),
+    penerimaanPesantren: penerimaanMap.get(m) ?? 0,
+    penyaluranDana: disbursedMap.get(m) ?? 0,
+    uangJajanIn: walletMap.get(m) ?? 0,
+  }))
 
   const onlineAmount = channelRow?.online_sum ?? 0
   const cashAmount = channelRow?.cash_sum ?? 0

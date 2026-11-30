@@ -75,7 +75,7 @@ test('both targets give Wrangler only the reviewed migration and their own DB', 
     const migrationDir = path.join(dir, prepared.d1_databases[0].migrations_dir);
     const reviewedNames = ['0197_ehb_rab_autosave.sql', '0198_manual_transfer_and_collective_payout.sql',
       '0199_finance_koperasi_menu_access.sql', '0200_finance_cash_transfers.sql',
-      '0201_finance_kas_bank_menu.sql', '0202_notifications.sql', '0203_dashboard_home_backfill.sql'];
+      '0201_finance_kas_bank_menu.sql', '0202_notifications.sql', '0203_dashboard_home_backfill.sql', '0204_d1_read_optimization_indexes.sql', '0205_ehb_jadwal_cetak_override.sql'];
     assert.deepEqual(fs.readdirSync(migrationDir).sort(), reviewedNames);
     for (const name of reviewedNames) fs.unlinkSync(path.join(migrationDir, name));
     fs.rmdirSync(migrationDir);

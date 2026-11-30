@@ -689,3 +689,49 @@ export async function setSampulSettings(settings: any) {
     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')
   `, [json])
 }
+
+// ── Override nama kitab cetak Jadwal EHB (persisten) ──────────────────────────
+
+export type JadwalCetakOverride = {
+  tanggal: string
+  sesi_id: number
+  column_id: string
+  teks: string
+  original_name: string
+}
+
+export async function getJadwalCetakOverrides(eventId: number) {
+  return query<JadwalCetakOverride>(`
+    SELECT tanggal, sesi_id, column_id, teks, original_name
+    FROM ehb_jadwal_cetak_override
+    WHERE ehb_event_id = ?
+  `, [eventId])
+}
+
+export async function saveJadwalCetakOverride(input: {
+  eventId: number
+  tanggal: string
+  sesiId: number
+  columnId: string
+  teks: string
+  originalName: string
+}) {
+  const teks = input.teks.trim().slice(0, 200)
+  if (!teks) {
+    await execute(`
+      DELETE FROM ehb_jadwal_cetak_override
+      WHERE ehb_event_id = ? AND tanggal = ? AND sesi_id = ? AND column_id = ?
+    `, [input.eventId, input.tanggal, input.sesiId, input.columnId])
+    return
+  }
+  await execute(`
+    INSERT INTO ehb_jadwal_cetak_override (ehb_event_id, tanggal, sesi_id, column_id, teks, original_name)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT(ehb_event_id, tanggal, sesi_id, column_id)
+    DO UPDATE SET teks = excluded.teks, original_name = excluded.original_name, updated_at = datetime('now')
+  `, [input.eventId, input.tanggal, input.sesiId, input.columnId, teks, input.originalName])
+}
+
+export async function clearJadwalCetakOverrides(eventId: number) {
+  await execute(`DELETE FROM ehb_jadwal_cetak_override WHERE ehb_event_id = ?`, [eventId])
+}

@@ -60,6 +60,15 @@ export function legacyExemptSql(alias = 'o'): string {
       AND printf('%04d-%02d',td.tahun,td.bulan)=${alias}.period AND td.is_active=1)))`
 }
 
+/** An unreversed legacy mirror allocation whose source legacy row was deleted. */
+function legacyOrphanMirrorSql(alias = 'o'): string {
+  return `EXISTS(SELECT 1 FROM finance_allocations oa JOIN finance_payments op ON op.id=oa.payment_id
+      WHERE oa.obligation_id=${alias}.id AND op.source='LEGACY'
+        AND oa.amount-COALESCE((SELECT SUM(ci.amount) FROM finance_correction_items ci WHERE ci.target_allocation_id=oa.id),0)>0
+        AND (op.external_reference LIKE 'LEGACY_SPP_LOG:%' OR op.external_reference LIKE 'LEGACY_PEMBAYARAN_TAHUNAN:%')
+        AND NOT ${legacyEvidenceReferenceExistsSql('op.external_reference')})`
+}
+
 /** A missing mirror, changed amount, ambiguous period, or unreversed void blocks collection. */
 export function legacyReviewSql(alias = 'o'): string {
   return `(EXISTS (SELECT 1 FROM (${legacyEvidenceForSantri(`${alias}.santri_id`)}) be
@@ -74,11 +83,7 @@ export function legacyReviewSql(alias = 'o'): string {
           FROM finance_correction_items ci WHERE ci.target_allocation_id=a.id),0))
           FROM finance_allocations a JOIN finance_payments p ON p.id=a.payment_id
           WHERE p.channel='CASH' AND p.external_reference=be.reference AND a.obligation_id=${alias}.id),0)>0)))
-    OR EXISTS(SELECT 1 FROM finance_allocations oa JOIN finance_payments op ON op.id=oa.payment_id
-      WHERE oa.obligation_id=${alias}.id AND op.source='LEGACY'
-        AND oa.amount-COALESCE((SELECT SUM(ci.amount) FROM finance_correction_items ci WHERE ci.target_allocation_id=oa.id),0)>0
-        AND (op.external_reference LIKE 'LEGACY_SPP_LOG:%' OR op.external_reference LIKE 'LEGACY_PEMBAYARAN_TAHUNAN:%')
-        AND NOT ${legacyEvidenceReferenceExistsSql('op.external_reference')}))`
+    OR ${legacyOrphanMirrorSql(alias)})`
 }
 
 export function collectibleBillingSql(alias = 'o'): string {
@@ -103,10 +108,13 @@ export async function billingReviewCount(store: BillingStore, santriId?: string)
       AND (be.period IS NULL OR be.period='LIFETIME' OR (length(be.period)=7 AND be.period>='${FINANCE_CUTOVER_START_MONTHLY}')
         OR (length(be.period)=4 AND CAST(be.period AS INTEGER)>=${FINANCE_CUTOVER_START_ANNUAL}))
       AND ((be.voided=0 AND o.id IS NULL) OR (o.id IS NOT NULL AND ${legacyReviewSql('o')}))`,santriId ? [santriId] : [])
+  // Because the second query requires NOT EXISTS matching legacy evidence, the first branch of
+  // legacyReviewSql (which requires EXISTS matching legacy evidence) is always false here;
+  // evaluating only legacyOrphanMirrorSql is logically identical and avoids ~270k wasted row reads.
   const orphan = await store.queryOne<{ count: number }>(`SELECT COUNT(*) count FROM finance_obligations o
     JOIN santri bs ON bs.id=o.santri_id WHERE bs.status_global='aktif'
     AND ${nonBillableSantriSqlPredicate('bs.asrama')} ${santriId ? 'AND o.santri_id=?' : ''}
-    AND ${legacyReviewSql('o')} AND NOT EXISTS(SELECT 1 FROM (${legacyEvidenceForSantri('o.santri_id')}) be
+    AND ${legacyOrphanMirrorSql('o')} AND NOT EXISTS(SELECT 1 FROM (${legacyEvidenceForSantri('o.santri_id')}) be
       WHERE be.santri_id=o.santri_id AND be.item_type=o.item_type AND (be.period=o.period OR be.period IS NULL))`,santriId ? [santriId] : [])
   return (row?.count ?? 0) + (orphan?.count ?? 0)
 }

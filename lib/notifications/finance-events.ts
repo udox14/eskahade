@@ -22,9 +22,10 @@ export async function notificationSchemaReady(store: ReadyStore): Promise<boolea
   if (schemaReady) return true
   if (Date.now() - lastNegativeCheck < NEGATIVE_RECHECK_MS) return false
   try {
-    const row = await store.queryOne<{ ok: number }>(
-      "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'notif_outbox'")
-    schemaReady = !!row
+    // LIMIT 0 membaca 0 baris saat tabel ada (alih-alih scan 1.200+ baris sqlite_master),
+    // dan melempar error "no such table" bila migrasi 0202 belum diterapkan.
+    await store.queryOne<{ ok: number }>('SELECT 1 AS ok FROM notif_outbox LIMIT 0')
+    schemaReady = true
   } catch {
     schemaReady = false
   }
