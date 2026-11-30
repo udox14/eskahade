@@ -10,11 +10,12 @@ import {
   getTahunAjaranList,
 } from './actions'
 import { useReactToPrint } from '@/lib/pdf/client'
-import { AlertTriangle, ChevronDown, Filter, Search, Loader2, Printer, Palette, Circle, Users, UserRound } from 'lucide-react'
+import { AlertTriangle, ChevronDown, FileText, Filter, Search, Loader2, Printer, Palette, Circle, Users, UserRound } from 'lucide-react'
 import { format, subDays, startOfMonth, endOfMonth } from 'date-fns'
 import { id as localeId } from 'date-fns/locale'
 import { DashboardPageHeader } from '@/components/dashboard/page-header'
 import { KalenderAbsensiGuru, type DetailRow } from './_kalender-guru'
+import { SuratKehadiranTab } from './_surat-kehadiran'
 import {
   NAMA_BULAN,
   SESSION_COLORS,
@@ -24,7 +25,7 @@ import {
   type GuruSession,
 } from './_ui-shared'
 
-type TabMode = 'semua' | 'per_guru'
+type TabMode = 'semua' | 'per_guru' | 'surat'
 type PrintMode = 'colorful' | 'bw'
 type StatusFilter = 'semua' | 'H' | 'B' | 'A' | 'A_B'
 
@@ -244,7 +245,7 @@ export default function RekapAbsensiGuruPage() {
 
   const canPrintSemua = activeTab === 'semua' && hasSearched && !loading && processedData.length > 0
   const canPrintGuru = activeTab === 'per_guru' && guruHasSearched && !guruLoading && Boolean(filteredGuruDetail)
-  const canPrint = canPrintSemua || canPrintGuru
+  const canPrint = activeTab !== 'surat' && (canPrintSemua || canPrintGuru)
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-20">
@@ -269,8 +270,15 @@ export default function RekapAbsensiGuruPage() {
               <UserRound className="h-4 w-4" />
               Per Guru
             </button>
+            <button
+              onClick={() => setActiveTab('surat')}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition sm:flex-none ${activeTab === 'surat' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              <FileText className="h-4 w-4" />
+              Surat Kehadiran
+            </button>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className={`flex flex-wrap gap-2 ${activeTab === 'surat' ? 'hidden' : ''}`}>
             <button onClick={() => setRange('THIS_WEEK')} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-lg hover:bg-indigo-100">7 Hari Terakhir</button>
             <button onClick={() => setRange('THIS_MONTH')} className="text-xs font-bold text-indigo-600 bg-indigo-50 px-3 py-1.5 rounded-lg hover:bg-indigo-100">Bulan Ini</button>
           </div>
@@ -278,8 +286,8 @@ export default function RekapAbsensiGuruPage() {
       </div>
 
       <div className="bg-white p-5 rounded-xl border shadow-sm space-y-4">
-        <div className={`grid grid-cols-1 gap-4 ${activeTab === 'per_guru' ? 'md:grid-cols-7' : 'md:grid-cols-5'}`}>
-          <div className="md:col-span-2 flex gap-2 items-end">
+        <div className={`grid grid-cols-1 gap-4 ${activeTab === 'per_guru' ? 'md:grid-cols-7' : activeTab === 'surat' ? 'md:grid-cols-2' : 'md:grid-cols-5'}`}>
+          <div className={`md:col-span-2 flex gap-2 items-end ${activeTab === 'surat' ? 'hidden' : ''}`}>
             <div className="flex-1">
               <label className="text-xs font-bold text-slate-500 uppercase block mb-1">Dari</label>
               <input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} className="w-full p-2 border border-slate-200 rounded-xl text-sm" />
@@ -322,7 +330,7 @@ export default function RekapAbsensiGuruPage() {
               </select>
             </div>
           )}
-          <div className="flex items-end">
+          <div className={`flex items-end ${activeTab === 'surat' ? 'hidden' : ''}`}>
             <button
               onClick={activeTab === 'per_guru' ? handleCariPerGuru : handleCariSemua}
               disabled={activeTab === 'per_guru' ? (guruLoading || !selectedGuru) : loading}
@@ -333,7 +341,7 @@ export default function RekapAbsensiGuruPage() {
             </button>
           </div>
         </div>
-        {rentangEfektif?.dipangkas && (
+        {activeTab !== 'surat' && rentangEfektif?.dipangkas && (
           <p className="flex items-start gap-2 rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-xs text-sky-800">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-none" />
             <span>
@@ -384,7 +392,13 @@ export default function RekapAbsensiGuruPage() {
       </div>
 
 
-      {activeTab === 'semua' ? (
+      {activeTab === 'surat' ? (
+        <SuratKehadiranTab
+          marhalahId={selectedMarhalah}
+          tahunAjaranId={selectedTahunAjaran}
+          badalAsHadir={badalAsHadir}
+        />
+      ) : activeTab === 'semua' ? (
         <SemuaGuruView
           data={data}
           loading={loading}
