@@ -28,7 +28,7 @@ const officerA = { session: { id: 'cashier', role: 'petugas_koperasi', roles: ['
 const jpeg = n => new Uint8Array([255, 216, 255, 224, n, n + 1, n + 2, 9, 9, 9])
 const one = (sql, ...p) => h.db.prepare(sql).get(...p)
 const all = (sql, ...p) => h.db.prepare(sql).all(...p)
-const outbox = code => all('SELECT event_code, dedupe_key, payload_json FROM notif_outbox WHERE event_code = ? ORDER BY created_at, dedupe_key', code)
+const outbox = code => all('SELECT event_code, dedupe_key, payload_json FROM notif_outbox WHERE event_code = ? ORDER BY created_at, rowid', code)
   .map(r => ({ ...r, payload: JSON.parse(r.payload_json) }))
 
 function setup(withNotifications = true) {

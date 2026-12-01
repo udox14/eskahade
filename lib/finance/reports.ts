@@ -20,7 +20,7 @@ import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { DEFAULT_FINANCE_PAGE_SIZE } from '@/lib/finance/constants'
 import { getGlobalDailyLimit } from '@/lib/finance/wallet'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
-import { getFundScope, resolveFundView, type FundView } from '@/lib/finance/fund-management'
+import { getFundScope, koperasiVisiblePaymentSql } from '@/lib/finance/fund-management'
 import { pushWibDateRange, pushWibPeriod } from '@/lib/finance/wib-date-sql'
 import type { FinanceDistributionMethod, FinanceDistributionStatus } from '@/lib/finance/distribution-types'
 
@@ -51,7 +51,6 @@ export interface BaseReportFilter {
 }
 
 export interface ReportFundInfo {
-  view: FundView
   cutoverActive: boolean
   cutoverEffectiveAt: string | null
 }
@@ -62,8 +61,6 @@ export interface ReceiptsReportFilter extends BaseReportFilter {
   method?: string
   itemType?: string
   source?: 'ALL' | 'LEGACY' | 'NEW_FINANCE'
-  /** Kosong = default sesuai cutover (lihat resolveFundView). */
-  fundManagement?: FundView
 }
 
 export interface ReceiptItemRow {
@@ -642,13 +639,9 @@ export async function getReceiptsReport(
     params.push(term, term, term, term, term, term)
   }
 
-  // Pemisahan dana: setelah cutover hanya Koperasi (lihat resolveFundView).
+  // Tanpa data modul lama; setelah cutover hanya dana Koperasi (lihat koperasiVisiblePaymentSql).
   const fundScope = await getFundScope()
-  const fundView = resolveFundView(filters.fundManagement, fundScope)
-  if (fundView !== 'ALL') {
-    conditions.push('fp.fund_management = ?')
-    params.push(fundView)
-  }
+  conditions.push(koperasiVisiblePaymentSql(fundScope, 'fp.fund_management', 'fp.source'))
 
   const whereSql = conditions.join(' AND ')
 
@@ -786,7 +779,6 @@ export async function getReceiptsReport(
       koperasiGross: kpiRow?.koperasi_gross || 0,
     },
     fund: {
-      view: fundView,
       cutoverActive: fundScope.cutoverActive,
       cutoverEffectiveAt: fundScope.effectiveAt,
     },

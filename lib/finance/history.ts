@@ -11,7 +11,7 @@ import { query, queryOne } from '@/lib/db'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { DEFAULT_FINANCE_PAGE_SIZE } from '@/lib/finance/constants'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
-import { getFundScope, resolveFundView, type FundView } from '@/lib/finance/fund-management'
+import { getFundScope, koperasiVisiblePaymentSql } from '@/lib/finance/fund-management'
 import { pushWibDateRange } from '@/lib/finance/wib-date-sql'
 import type { ReportFundInfo } from '@/lib/finance/reports'
 
@@ -170,14 +170,9 @@ export async function getGlobalTransactionHistory(
     queryParams.push(params.paymentSource)
   }
 
-  // 9. Pemisahan dana (PRE_KOPERASI vs KOPERASI). Setelah cutover hanya Koperasi:
-  //    Pra-Koperasi dipegang Bendahara Pesantren, bukan kas Koperasi (lihat resolveFundView).
+  // 9. Tanpa data modul lama; setelah cutover hanya dana Koperasi (lihat koperasiVisiblePaymentSql).
   const fundScope = await getFundScope()
-  const fundView = resolveFundView(params.fundManagement as FundView | undefined, fundScope)
-  if (fundView !== 'ALL') {
-    whereClauses.push(`t.fund_management = ?`)
-    queryParams.push(fundView)
-  }
+  whereClauses.push(koperasiVisiblePaymentSql(fundScope, 't.fund_management', 't.payment_source'))
 
   const whereSql = whereClauses.join(' AND ')
 
@@ -470,7 +465,6 @@ export async function getGlobalTransactionHistory(
       totalOutTitipan: countRow?.out_titipan ?? 0,
     },
     fund: {
-      view: fundView,
       cutoverActive: fundScope.cutoverActive,
       cutoverEffectiveAt: fundScope.effectiveAt,
     },

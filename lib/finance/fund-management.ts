@@ -33,8 +33,6 @@ export async function getKoperasiEffectiveTimestamp(): Promise<string | null> {
     return val ? val : null
 }
 
-export type FundView = 'ALL' | 'KOPERASI' | 'PRE_KOPERASI'
-
 export interface FundScope {
   /** true bila titik cutover sudah diset DAN sudah lewat. */
   cutoverActive: boolean
@@ -43,9 +41,8 @@ export interface FundScope {
 
 /**
  * Pra-Koperasi = uang yang diterima & dipegang Bendahara Pesantren (modul lama / sebelum cutover).
- * Data itu tersambung hanya untuk status bayar/tunggakan per santri. Setelah cutover, laporan
- * dan riwayat transaksi Koperasi HANYA menampilkan dana Koperasi; total penerimaan lama
- * bukan urusan pengurus Koperasi dan hanya membingungkan.
+ * Data modul lama tersambung hanya untuk status bayar/tunggakan per santri; total penerimaannya
+ * bukan urusan pengurus Koperasi dan tidak ditampilkan di statistik/laporan/riwayat sistem baru.
  */
 export async function getFundScope(at = new Date()): Promise<FundScope> {
   const effectiveAt = await getKoperasiEffectiveTimestamp()
@@ -53,11 +50,14 @@ export async function getFundScope(at = new Date()): Promise<FundScope> {
   return { cutoverActive: Date.parse(effectiveAt) <= at.getTime(), effectiveAt }
 }
 
-/** Setelah cutover: selalu Koperasi (dikunci, permintaan lain diabaikan). Sebelum cutover: default semua. */
-export function resolveFundView(requested: FundView | undefined | null, scope: FundScope): FundView {
-  if (scope.cutoverActive) return 'KOPERASI'
-  if (requested === 'KOPERASI' || requested === 'PRE_KOPERASI' || requested === 'ALL') return requested
-  return 'ALL'
+/**
+ * Predikat SQL pembayaran yang boleh muncul di statistik/laporan/riwayat Sistem Keuangan Baru.
+ * - Sebelum cutover: semua yang dicatat sistem baru; jembatan modul lama (source LEGACY) tidak.
+ * - Setelah cutover: hanya dana Koperasi.
+ * Status lunas/tunggakan per santri TIDAK memakai predikat ini (tetap menghitung data lama).
+ */
+export function koperasiVisiblePaymentSql(scope: FundScope, fundCol: string, sourceCol: string): string {
+  return scope.cutoverActive ? `${fundCol} = 'KOPERASI'` : `COALESCE(${sourceCol}, 'NEW_FINANCE') <> 'LEGACY'`
 }
 
 /**

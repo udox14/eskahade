@@ -9,7 +9,7 @@
 // 6. Transaksi Terbaru & Tren Visual Relevan
 
 import { query, queryOne } from '@/lib/db'
-import { getFundScope } from '@/lib/finance/fund-management'
+import { getFundScope, koperasiVisiblePaymentSql } from '@/lib/finance/fund-management'
 import { wibDateSql, wibMonthSql, wibToday } from '@/lib/finance/wib-date-sql'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { nonBillableSantriSqlPredicate, nonBillableItemSqlPredicate } from '@/lib/finance/non-billable-santri'
@@ -622,9 +622,8 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
  * Mengambil 8 transaksi paling baru lintas kategori (pembayaran tagihan, topup, penarikan, penyaluran, koreksi).
  */
 export async function getRecentTransactions(limit = 8): Promise<RecentTransactionItem[]> {
-  // Setelah cutover, Pra-Koperasi (dipegang Bendahara Pesantren) tidak tampil di beranda Koperasi.
-  const { cutoverActive } = await getFundScope()
-  const paymentFundSql = cutoverActive ? `p.fund_management = 'KOPERASI'` : '1 = 1'
+  // Tanpa data modul lama; setelah cutover hanya dana Koperasi.
+  const paymentFundSql = koperasiVisiblePaymentSql(await getFundScope(), 'p.fund_management', 'p.source')
   const rows = await query<{
     id: string
     source_table: 'PAYMENT' | 'WALLET' | 'DISTRIBUTION' | 'CORRECTION'

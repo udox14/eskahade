@@ -15,8 +15,8 @@ function prepare(){
  ins.run('p-iso','PAY-ISO',1000,1000,'2026-12-01T03:00:00.000Z','NEW_FINANCE','KOPERASI');
  // 1 Des 00:30 WIB = 30 Nov 17:30 UTC
  ins.run('p-early','PAY-EARLY',2000,2000,'2026-11-30T17:30:00.000Z','NEW_FINANCE','KOPERASI');
- // jembatan modul lama 30 Nov
- ins.run('p-legacy','PAY-LEG',4000,4000,'2026-11-30 12:00:00','LEGACY','PRE_KOPERASI');
+ // format 'YYYY-MM-DD HH:MM:SS' (UTC) 30 Nov 19:00 WIB
+ ins.run('p-legacy','PAY-LEG',4000,4000,'2026-11-30 12:00:00','NEW_FINANCE','PRE_KOPERASI');
  // 2 Des 06:59 WIB = 1 Des 23:59 UTC -> bukan 1 Des WIB
  ins.run('p-late','PAY-LATE',8000,8000,'2026-12-01T23:59:00.000Z','NEW_FINANCE','KOPERASI');
 }

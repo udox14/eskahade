@@ -1120,7 +1120,7 @@ export default function RekonsiliasiContent({ initialData }: RekonsiliasiContent
               <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs text-slate-700">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
                 <p className="text-pretty">
-                  <strong className="text-slate-900">Pemisahan Pengelolaan Dana (Pra-Koperasi):</strong> Seluruh pembayaran dari modul lama ditandai permanen sebagai dana Pra-Koperasi—kewajiban santri lunas, namun tidak dihitung ke dalam kas laci fisik loket Koperasi.
+                  <strong className="text-slate-900">Hanya untuk status santri:</strong> pembayaran dari modul lama disinkronkan supaya status lunas dan tunggakan santri benar. Uangnya dikelola Bendahara Pesantren, jadi tidak dihitung ke laporan, statistik, maupun kas Koperasi.
                 </p>
               </div>
 
@@ -1128,43 +1128,35 @@ export default function RekonsiliasiContent({ initialData }: RekonsiliasiContent
                 <>
                   <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
-                      <span className="text-xs font-medium text-slate-500">Total Transaksi Lama</span>
+                      <span className="text-xs font-medium text-slate-500">Data Modul Lama</span>
                       <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
-                        {formatRupiah(data.legacyBridgeData.preview.totalLegacyAmount)}
+                        {data.legacyBridgeData.preview.totalLegacyRecords.toLocaleString('id-ID')}
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                        {data.legacyBridgeData.preview.totalLegacyRecords} data terdeteksi
-                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">data terdeteksi</p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
                       <span className="text-xs font-medium text-slate-500">Sudah Tersinkronkan</span>
                       <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
-                        {formatRupiah(data.legacyBridgeData.preview.alreadySyncedAmount)}
+                        {data.legacyBridgeData.preview.alreadySyncedCount.toLocaleString('id-ID')}
                       </div>
-                      <p className="mt-0.5 text-xs font-medium text-emerald-700 tabular-nums">
-                        {data.legacyBridgeData.preview.alreadySyncedCount} pembayaran diakui
-                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-emerald-700">status santri sudah diperbarui</p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
                       <span className="text-xs font-medium text-slate-500">Belum Tersinkronkan</span>
                       <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
-                        {formatRupiah(data.legacyBridgeData.preview.toSyncAmount)}
+                        {data.legacyBridgeData.preview.toSyncCount.toLocaleString('id-ID')}
                       </div>
-                      <p className="mt-0.5 text-xs font-medium text-amber-800 tabular-nums">
-                        {data.legacyBridgeData.preview.toSyncCount} pembayaran siap diproses
-                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-amber-800">siap diproses</p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
                       <span className="text-xs font-medium text-slate-500">Dikecualikan (Batal/Nol)</span>
                       <div className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums">
-                        {formatRupiah(data.legacyBridgeData.preview.excludedAmount)}
+                        {data.legacyBridgeData.preview.excludedCount.toLocaleString('id-ID')}
                       </div>
-                      <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                        {data.legacyBridgeData.preview.excludedCount} data diabaikan
-                      </p>
+                      <p className="mt-0.5 text-xs text-slate-500">data diabaikan</p>
                     </div>
                   </div>
 
@@ -1177,9 +1169,6 @@ export default function RekonsiliasiContent({ initialData }: RekonsiliasiContent
                         <div key={key} className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3">
                           <div className="text-xs font-bold text-slate-900">{formatItemTypeLabel(key)}</div>
                           <div className="mt-1 text-xs text-slate-500 tabular-nums">{item.count} data</div>
-                          <div className="text-xs font-semibold text-slate-900 tabular-nums">
-                            {formatRupiah(item.amount)}
-                          </div>
                           {item.toSyncCount > 0 && (
                             <div className="mt-1 text-[11px] font-medium text-amber-800 tabular-nums">
                               {item.toSyncCount} belum sinkron
