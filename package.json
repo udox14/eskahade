@@ -24,6 +24,7 @@
     "test:finance:audit-guards": "node scripts/test-finance-audit-guards.cjs",
     "test:finance:statement-import": "node scripts/test-finance-statement-import.cjs",
     "test:finance:billing:d1": "node scripts/test-finance-billing-d1.cjs",
+    "test:finance:status-pembayaran-perf": "node scripts/test-finance-status-pembayaran-perf.cjs",
     "test:supervisi": "node scripts/test-supervisi.cjs",
     "test:guru-export": "node scripts/test-guru-export.cjs",
     "test:notifications": "node scripts/test-notifications.cjs && node scripts/test-notifications-webpush.cjs && node scripts/test-notifications-fcm.cjs && node scripts/test-notifications-finance.cjs && node scripts/test-notifications-briva.cjs && node scripts/test-notifications-approval.cjs && node scripts/test-notifications-broadcast.cjs",

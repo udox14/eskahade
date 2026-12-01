@@ -77,27 +77,39 @@ function mapRowToSummary(
  * Menghasilkan matriks status kewajiban untuk seluruh santri aktif pada suatu periode.
  * Menggabungkan kewajiban bulanan, tahunan, dan USPP untuk visualisasi komprehensif.
  */
+/**
+ * Kriteria santri pada matriks (alias tabel santri = `s`). Dipakai bersama oleh
+ * matriks dan agregat KPI agar himpunan santri selalu identik tanpa perlu
+ * mengirim ribuan id santri kembali ke database dalam potongan IN (...).
+ */
+export function matrixSantriFilterSql(
+  filter?: Pick<StudentObligationMatrixFilter, 'asrama' | 'search'>
+): { sql: string; params: unknown[] } {
+  const conditions: string[] = [
+    "s.status_global = 'aktif'",
+    nonBillableSantriSqlPredicate('s.asrama'),
+  ]
+  const params: unknown[] = []
+  if (filter?.asrama) {
+    conditions.push('s.asrama = ?')
+    params.push(filter.asrama)
+  }
+  if (filter?.search) {
+    conditions.push('(s.nama_lengkap LIKE ? OR s.nis LIKE ?)')
+    const queryTerm = `%${filter.search}%`
+    params.push(queryTerm, queryTerm)
+  }
+  return { sql: conditions.join(' AND '), params }
+}
+
 export async function getStudentsObligationMatrix(
   period: string, // YYYY-MM
   filter?: StudentObligationMatrixFilter,
   at = new Date()
 ): Promise<StudentObligationMatrixItem[]> {
-  const santriConditions: string[] = [
-    "s.status_global = 'aktif'",
-    nonBillableSantriSqlPredicate('s.asrama'),
-  ]
-  const params: unknown[] = [period, period, period]
-
-  if (filter?.asrama) {
-    santriConditions.push('s.asrama = ?')
-    params.push(filter.asrama)
-  }
-
-  if (filter?.search) {
-    santriConditions.push('(s.nama_lengkap LIKE ? OR s.nis LIKE ?)')
-    const queryTerm = `%${filter.search}%`
-    params.push(queryTerm, queryTerm)
-  }
+  const santriFilter = matrixSantriFilterSql(filter)
+  const santriConditions: string[] = [santriFilter.sql]
+  const params: unknown[] = [period, period, period, ...santriFilter.params]
 
   const limitClause = filter?.limit ? `LIMIT ${filter.limit}` : ''
   const offsetClause = filter?.offset ? `OFFSET ${filter.offset}` : ''
@@ -129,7 +141,7 @@ export async function getStudentsObligationMatrix(
         OR o.period = 'LIFETIME'
         OR (length(o.period) = 4 AND CAST(CAST(substr(?,1,4) AS INTEGER) - CASE WHEN CAST(substr(?,6,2) AS INTEGER)<7 THEN 1 ELSE 0 END AS TEXT) = o.period)
       )
-      AND ${collectibleBillingSql('o')} AND ${dueBillingSql('o',at)}
+      AND ${dueBillingSql('o',at)} AND ${collectibleBillingSql('o')}
     LEFT JOIN master_jasa m ON o.provider_id = m.id
     WHERE ${santriConditions.join(' AND ')}
     ORDER BY s.nama_lengkap ASC, o.item_type ASC

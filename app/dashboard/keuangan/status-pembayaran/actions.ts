@@ -15,7 +15,7 @@ import {
   isDemoSandboxRequest,
 } from '@/lib/auth/session'
 import { canAccessFeatureForSession } from '@/lib/auth/feature'
-import { getStudentsObligationMatrix } from '@/lib/finance/matrix'
+import { getStudentsObligationMatrix, matrixSantriFilterSql } from '@/lib/finance/matrix'
 import { FINANCE_CUTOVER_START_MONTHLY } from '@/lib/finance/legacy'
 import { getFundScope } from '@/lib/finance/fund-management'
 import { FINANCE_ITEM_LABELS, type FinanceObligationStatus, type StudentObligationMatrixItem, type FinanceItemType } from '@/lib/finance/types'
@@ -654,6 +654,32 @@ async function fetchLegacySppArrears(santriIds: string[]): Promise<Map<string, {
 }
 
 /**
+ * Sama dengan fetchLegacySppArrears, tetapi untuk seluruh santri yang lolos filter matriks
+ * dalam SATU query (subquery santri), bukan puluhan potongan IN (...) berisi id santri.
+ * Total & jumlah baris per santri identik: SUM(COALESCE(nominal,0)) dan COUNT(*).
+ */
+async function fetchLegacySppArrearsForSantriFilter(
+  santriFilter: { sql: string; params: unknown[] }
+): Promise<Map<string, { total: number; count: number }>> {
+  const map = new Map<string, { total: number; count: number }>()
+  try {
+    const rows = await query<{ santri_id: string; total: number; count: number }>(
+      `SELECT h.santri_id, COALESCE(SUM(COALESCE(h.nominal_tagihan, 0)), 0) AS total, COUNT(*) AS count
+       FROM spp_tunggakan_historis h
+       WHERE h.santri_id IN (SELECT s.id FROM santri s WHERE ${santriFilter.sql})
+         AND h.status = 'BELUM_LUNAS'
+         AND (h.tahun * 100 + h.bulan) < 202607
+       GROUP BY h.santri_id`,
+      santriFilter.params
+    )
+    for (const r of rows) map.set(r.santri_id, { total: r.total ?? 0, count: r.count ?? 0 })
+  } catch (err: unknown) {
+    console.error('[status-pembayaran] Gagal membaca spp_tunggakan_historis:', err instanceof Error ? err.message : err)
+  }
+  return map
+}
+
+/**
  * Mengambil informasi pembayaran nyata terakhir untuk daftar obligation_id (efektif setelah koreksi)
  */
 async function fetchLatestPaymentsForObligations(
@@ -876,13 +902,14 @@ async function fetchRingkasanData(options: {
        (SELECT COALESCE(SUM(amount), 0) FROM finance_allocations WHERE obligation_id = o.id) as gross_paid,
        (SELECT COALESCE(SUM(amount), 0) FROM finance_correction_items WHERE obligation_id = o.id) as total_corr
      FROM finance_obligations o
-     WHERE o.santri_id IN (${ph}) AND ${collectibleBillingSql('o')} AND ${dueBillingSql('o',new Date(`${options.currentPeriod}-15T12:00:00+07:00`))}
+     WHERE o.santri_id IN (${ph}) AND ${dueBillingSql('o',new Date(`${options.currentPeriod}-15T12:00:00+07:00`))}
        AND (o.period = ? OR o.period = ? OR o.period = 'LIFETIME')
        AND ${nonBillableItemSqlPredicate(
          '(SELECT s.asrama FROM santri s WHERE s.id = o.santri_id)',
          '(SELECT s.kategori_santri FROM santri s WHERE s.id = o.santri_id)',
          'o.item_type'
-       )}`,
+       )}
+       AND ${collectibleBillingSql('o')}`,
     [...santriIds, monthlyPeriod, annualYear]
   )
 
@@ -1044,7 +1071,6 @@ async function fetchBulananData(options: {
 }): Promise<{ items: BulananRowItem[]; totalCount: number; kpi: BulananKpi }> {
   const whereClauses: string[] = [
     "s.status_global = 'aktif'",
-    collectibleBillingSql('o'),
     dueBillingSql('o',new Date(`${options.currentPeriod}-15T12:00:00+07:00`)),
     "o.item_type IN ('SPP', 'UANG_MAKAN', 'UANG_NYUCI')",
     "o.period = ?",
@@ -1091,7 +1117,9 @@ async function fetchBulananData(options: {
     }
   }
 
-  const whereSql = whereClauses.join(' AND ')
+  // Aturan tertagih (mahal: subquery bukti legacy) dievaluasi PALING AKHIR agar hanya baris yang
+  // lolos filter murah yang diperiksa. AND bersifat komutatif: hasil identik, rows_read jauh lebih kecil.
+  const whereSql = [...whereClauses, collectibleBillingSql('o')].join(' AND ')
 
   const countPromise = queryOne<{ total: number }>(
     `SELECT COUNT(*) as total
@@ -1285,7 +1313,6 @@ async function fetchTahunanData(options: {
 
   const whereClauses: string[] = [
     "s.status_global = 'aktif'",
-    collectibleBillingSql('o'),
     dueBillingSql('o',new Date(`${options.currentPeriod}-15T12:00:00+07:00`)),
     "o.item_type IN ('EHB', 'KESEHATAN', 'EKSKUL')",
     "o.period = ?",
@@ -1328,7 +1355,9 @@ async function fetchTahunanData(options: {
     }
   }
 
-  const whereSql = whereClauses.join(' AND ')
+  // Aturan tertagih (mahal: subquery bukti legacy) dievaluasi PALING AKHIR agar hanya baris yang
+  // lolos filter murah yang diperiksa. AND bersifat komutatif: hasil identik, rows_read jauh lebih kecil.
+  const whereSql = [...whereClauses, collectibleBillingSql('o')].join(' AND ')
 
   const countPromise = queryOne<{ total: number }>(
     `SELECT COUNT(*) as total
@@ -1731,7 +1760,6 @@ async function fetchTunggakanData(options: {
 
   const whereClauses: string[] = [
     "s.status_global = 'aktif'",
-    collectibleBillingSql('o'),
     "o.item_type IN ('SPP', 'UANG_MAKAN', 'UANG_NYUCI', 'EHB', 'EKSKUL', 'KESEHATAN')",
     overdueBillingSql('o', new Date(`${options.currentPeriod}-15T12:00:00+07:00`)),
     nonBillableSantriSqlPredicate('s.asrama'),
@@ -1783,7 +1811,9 @@ async function fetchTunggakanData(options: {
   whereClauses.push(`${remainingSql} > 0`)
   whereClauses.push(`o.status != 'EXEMPTED'`)
 
-  const whereSql = whereClauses.join(' AND ')
+  // Aturan tertagih (mahal: subquery bukti legacy) dievaluasi PALING AKHIR agar hanya baris yang
+  // lolos filter murah yang diperiksa. AND bersifat komutatif: hasil identik, rows_read jauh lebih kecil.
+  const whereSql = [...whereClauses, collectibleBillingSql('o')].join(' AND ')
 
   const countPromise = queryOne<{ total: number }>(
     `SELECT COUNT(*) as total
@@ -1981,8 +2011,11 @@ export async function getStatusPembayaranData(
       search: searchFilter,
     },new Date(`${currentPeriod}-15T12:00:00+07:00`))
 
-    const santriIds = rawMatrix.map(item => item.santriId)
-    const legacyArrearsMap = await fetchLegacySppArrears(santriIds)
+    // Himpunan santri matriks = santri yang lolos matrixSantriFilterSql (LEFT JOIN menjaga
+    // setiap santri muncul). Agregat legacy & tunggakan memakai subquery yang sama, satu
+    // query masing-masing, alih-alih puluhan potongan IN (...) berisi id santri.
+    const santriFilter = matrixSantriFilterSql({ asrama: asramaFilter, search: searchFilter })
+    const legacyArrearsMap = await fetchLegacySppArrearsForSantriFilter(santriFilter)
 
     const enrichedList: EnrichedStudentObligationMatrixItem[] = rawMatrix.map(item => {
       const legacyInfo = legacyArrearsMap.get(item.santriId) ?? { total: 0, count: 0 }
@@ -2015,16 +2048,24 @@ export async function getStatusPembayaranData(
       totalTunggakanNominal += item.legacyTunggakanSpp
     }
 
-    for (let offset=0; offset<santriIds.length; offset+=80) {
-      const ids=santriIds.slice(offset,offset+80)
-      const total=await queryOne<{ amount: number }>(`SELECT COALESCE(SUM(MAX(0,o.amount_expected-o.amount_exempted-
-        (SELECT COALESCE(SUM(a.amount),0) FROM finance_allocations a WHERE a.obligation_id=o.id)+
-        (SELECT COALESCE(SUM(ci.amount),0) FROM finance_correction_items ci WHERE ci.obligation_id=o.id))),0) amount
-        FROM finance_obligations o WHERE o.santri_id IN (${ids.map(()=>'?').join(',')})
-        AND o.status<>'EXEMPTED' AND ${overdueBillingSql('o',new Date(`${currentPeriod}-15T12:00:00+07:00`))}
-        AND ${collectibleBillingSql('o')}`,ids)
-      totalTunggakanNominal += total?.amount ?? 0
-    }
+    // SUM(MAX(0,x)) = SUM(x) atas baris x>0. Sisa dihitung dulu (murah, per indeks) dalam
+    // CTE MATERIALIZED, lalu aturan tertagih (collectibleBillingSql, mahal) hanya dievaluasi
+    // untuk kewajiban lewat jatuh tempo yang benar-benar masih bersisa.
+    const overdueTotal = await queryOne<{ amount: number }>(
+      `WITH overdue AS MATERIALIZED (
+         SELECT o.id, o.amount_expected-o.amount_exempted-
+           (SELECT COALESCE(SUM(a.amount),0) FROM finance_allocations a WHERE a.obligation_id=o.id)+
+           (SELECT COALESCE(SUM(ci.amount),0) FROM finance_correction_items ci WHERE ci.obligation_id=o.id) AS remaining
+         FROM finance_obligations o
+         WHERE o.santri_id IN (SELECT s.id FROM santri s WHERE ${santriFilter.sql})
+           AND o.status<>'EXEMPTED' AND ${overdueBillingSql('o',new Date(`${currentPeriod}-15T12:00:00+07:00`))}
+       )
+       SELECT COALESCE(SUM(od.remaining),0) amount
+       FROM overdue od JOIN finance_obligations o ON o.id=od.id
+       WHERE od.remaining>0 AND ${collectibleBillingSql('o')}`,
+      santriFilter.params
+    )
+    totalTunggakanNominal += overdueTotal?.amount ?? 0
 
     const kpi: StatusPembayaranKpi = {
       totalSantri,

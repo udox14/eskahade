@@ -31,10 +31,17 @@ export const legacyBillingEvidence = `${legacySppEvidence}
  * so without this every correlated lookup scans all of spp_log and
  * pembayaran_tahunan (D1 "overloaded" on finance pages). Callers keep their
  * own santri_id predicate; this only lets the per-source indexes be used.
+ *
+ * Every caller also requires be.item_type = itemExpr. Each source yields a fixed
+ * item type (spp_log → 'SPP'; pembayaran_tahunan → 'USPP' for BANGUNAN, else
+ * jenis_biaya), so gating each source on itemExpr only removes rows the caller
+ * would reject anyway: the SPP source is skipped for non-SPP obligations and the
+ * annual source probes one (santri_id, jenis_biaya) index entry instead of four.
  */
-function legacyEvidenceForSantri(santriExpr: string): string {
-  return `${legacySppEvidence} WHERE sl.santri_id=${santriExpr}
- UNION ALL${legacyAnnualEvidence} AND pt.santri_id=${santriExpr}`
+function legacyEvidenceForSantri(santriExpr: string, itemExpr: string): string {
+  return `${legacySppEvidence} WHERE ${itemExpr}='SPP' AND sl.santri_id=${santriExpr}
+ UNION ALL${legacyAnnualEvidence} AND pt.santri_id=${santriExpr}
+   AND pt.jenis_biaya=(CASE ${itemExpr} WHEN 'USPP' THEN 'BANGUNAN' ELSE ${itemExpr} END)`
 }
 
 /**
@@ -71,7 +78,7 @@ function legacyOrphanMirrorSql(alias = 'o'): string {
 
 /** A missing mirror, changed amount, ambiguous period, or unreversed void blocks collection. */
 export function legacyReviewSql(alias = 'o'): string {
-  return `(EXISTS (SELECT 1 FROM (${legacyEvidenceForSantri(`${alias}.santri_id`)}) be
+  return `(EXISTS (SELECT 1 FROM (${legacyEvidenceForSantri(`${alias}.santri_id`, `${alias}.item_type`)}) be
     WHERE be.santri_id=${alias}.santri_id AND be.item_type=${alias}.item_type
       AND (be.period=${alias}.period OR be.period IS NULL)
       AND (be.period IS NULL OR (be.voided=0 AND (be.amount<=0 OR
@@ -100,22 +107,23 @@ export function orderBillingConflictSql(): string {
 }
 
 export async function billingReviewCount(store: BillingStore, santriId?: string) {
-  const row = await store.queryOne<{ count: number }>(`SELECT COUNT(*) count FROM (${legacyBillingEvidence}) be
+  // Kedua hitungan independen (read-only) → dijalankan paralel untuk memangkas waktu tunggu.
+  const [row, orphan] = await Promise.all([store.queryOne<{ count: number }>(`SELECT COUNT(*) count FROM (${legacyBillingEvidence}) be
     JOIN santri bs ON bs.id=be.santri_id
     LEFT JOIN finance_obligations o ON o.santri_id=be.santri_id AND o.item_type=be.item_type AND o.period=be.period
     WHERE bs.status_global='aktif' AND ${nonBillableSantriSqlPredicate('bs.asrama')}
       ${santriId ? 'AND be.santri_id=?' : ''}
       AND (be.period IS NULL OR be.period='LIFETIME' OR (length(be.period)=7 AND be.period>='${FINANCE_CUTOVER_START_MONTHLY}')
         OR (length(be.period)=4 AND CAST(be.period AS INTEGER)>=${FINANCE_CUTOVER_START_ANNUAL}))
-      AND ((be.voided=0 AND o.id IS NULL) OR (o.id IS NOT NULL AND ${legacyReviewSql('o')}))`,santriId ? [santriId] : [])
+      AND ((be.voided=0 AND o.id IS NULL) OR (o.id IS NOT NULL AND ${legacyReviewSql('o')}))`,santriId ? [santriId] : []),
   // Because the second query requires NOT EXISTS matching legacy evidence, the first branch of
   // legacyReviewSql (which requires EXISTS matching legacy evidence) is always false here;
   // evaluating only legacyOrphanMirrorSql is logically identical and avoids ~270k wasted row reads.
-  const orphan = await store.queryOne<{ count: number }>(`SELECT COUNT(*) count FROM finance_obligations o
+  store.queryOne<{ count: number }>(`SELECT COUNT(*) count FROM finance_obligations o
     JOIN santri bs ON bs.id=o.santri_id WHERE bs.status_global='aktif'
     AND ${nonBillableSantriSqlPredicate('bs.asrama')} ${santriId ? 'AND o.santri_id=?' : ''}
-    AND ${legacyOrphanMirrorSql('o')} AND NOT EXISTS(SELECT 1 FROM (${legacyEvidenceForSantri('o.santri_id')}) be
-      WHERE be.santri_id=o.santri_id AND be.item_type=o.item_type AND (be.period=o.period OR be.period IS NULL))`,santriId ? [santriId] : [])
+    AND ${legacyOrphanMirrorSql('o')} AND NOT EXISTS(SELECT 1 FROM (${legacyEvidenceForSantri('o.santri_id', 'o.item_type')}) be
+      WHERE be.santri_id=o.santri_id AND be.item_type=o.item_type AND (be.period=o.period OR be.period IS NULL))`,santriId ? [santriId] : [])])
   return (row?.count ?? 0) + (orphan?.count ?? 0)
 }
 

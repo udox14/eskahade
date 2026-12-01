@@ -55,6 +55,7 @@ jobs:
           node --test scripts/test-ehb-rab.cjs
           npm run test:finance:billing
           npm run test:finance:billing:d1
+          npm run test:finance:status-pembayaran-perf
           node scripts/test-finance-remediation.cjs
           npm run test:finance:fund-management
           npm run test:finance:wib-dates
