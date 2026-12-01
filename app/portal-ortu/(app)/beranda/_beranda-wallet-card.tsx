@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
+import { CountUpRupiah } from '../../_components/count-up'
 import { Wallet, Plus, Copy, Check, CheckCircle2, Clock, Loader2 } from 'lucide-react'
 import { formatPortalTimeWib, formatRupiah, formatThousands, parseRupiahDigits } from '@/lib/portal/format'
 import { BottomSheet } from '../../_components/bottom-sheet'
@@ -138,7 +139,7 @@ export function BerandaWalletCard({
   return (
     <>
       {/* 1. HERO UTAMA: SALDO UANG JAJAN SANTRI */}
-      <div className="rounded-[22px] bg-gradient-to-br from-[#065f46] to-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] relative overflow-hidden">
+      <div className="portal-rise portal-rise-1 rounded-[22px] bg-gradient-to-br from-[#065f46] to-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] relative overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/5" />
         <div aria-hidden className="pointer-events-none absolute -right-2 top-14 h-20 w-20 rounded-full bg-white/[0.04]" />
 
@@ -153,7 +154,7 @@ export function BerandaWalletCard({
           <div className="mt-4">
             <p className="text-xs font-medium text-emerald-200/80">Saldo tersedia</p>
             <p className="mt-0.5 text-4xl font-black font-mono tracking-tight text-white">
-              {formatRupiah(balance)}
+              <CountUpRupiah value={balance} />
             </p>
           </div>
 

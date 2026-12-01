@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { X } from '@phosphor-icons/react'
 
 export interface BottomSheetProps {
@@ -72,14 +72,24 @@ export function BottomSheet({
     }
   }, [open])
 
-  if (!open) return null
+  // Tetap dirender sebentar setelah open=false supaya animasi keluar sempat berjalan.
+  const [mounted, setMounted] = useState(open)
+  const closing = mounted && !open
+  if (open && !mounted) setMounted(true)
+  useEffect(() => {
+    if (open) return
+    const t = setTimeout(() => setMounted(false), 200)
+    return () => clearTimeout(t)
+  }, [open])
+
+  if (!open && !mounted) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:block">
+    <div className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 ${closing ? 'pointer-events-none' : 'animate-in fade-in duration-200'} print:p-0 print:bg-white print:static print:block`}>
       {/* Backdrop: klik luar menutup sheet */}
       <div
         onClick={onClose}
-        className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity cursor-pointer print:hidden"
+        className={`absolute inset-0 bg-slate-950/60 backdrop-blur-xs transition-opacity cursor-pointer print:hidden ${closing ? 'portal-fade-out' : ''}`}
         aria-hidden="true"
       />
 
@@ -90,7 +100,7 @@ export function BottomSheet({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className={`relative w-full ${maxWidth} max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[22px] bg-white dark:bg-slate-900 shadow-2xl border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-slate-100 overflow-hidden animate-in slide-in-from-bottom sm:slide-in-from-bottom-2 duration-200 z-10 print:shadow-none print:max-w-none print:max-h-none print:border-none print:w-full print:rounded-none ${className}`}
+        className={`relative w-full ${maxWidth} max-h-[90dvh] flex flex-col rounded-t-[28px] sm:rounded-[22px] bg-white dark:bg-slate-900 shadow-2xl border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-slate-100 overflow-hidden ${closing ? 'portal-sheet-out' : 'animate-in slide-in-from-bottom sm:slide-in-from-bottom-2 duration-200'} z-10 print:shadow-none print:max-w-none print:max-h-none print:border-none print:w-full print:rounded-none ${className}`}
       >
         {/* Mobile Drag Handle */}
         <div className="pt-2.5 pb-1 sm:hidden flex justify-center shrink-0 print:hidden">

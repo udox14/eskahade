@@ -38,20 +38,20 @@ export function PortalNotifikasiClient({
   }
   return (
     <div className="space-y-4">
-      <PushToggleCard audience="portal" ownerKey={ownerKey} />
-      <InboxList
+      <div className="portal-rise"><PushToggleCard audience="portal" ownerKey={ownerKey} /></div>
+      <div className="portal-rise portal-rise-1"><InboxList
         initialItems={initialItems}
         initialCursor={initialCursor}
         initialUnread={initialUnread}
         actions={actions}
         emptyText="Belum ada notifikasi. Kabar pembayaran dan tagihan akan muncul di sini."
-      />
+      /></div>
       {preferences && preferences.length > 0 && (
-        <PreferenceList
+        <div className="portal-rise portal-rise-2"><PreferenceList
           initial={preferences}
           onChange={actions.setPreference}
           note="Notifikasi penting seperti pembayaran diterima atau bukti transfer ditolak tetap dikirim walau dimatikan."
-        />
+        /></div>
       )}
     </div>
   )

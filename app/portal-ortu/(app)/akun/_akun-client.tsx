@@ -137,7 +137,7 @@ export function AkunClient({
       {/* =============================================================== */}
       {/* 1. HERO PROFILE: SOFT CARD DENGAN FOTO 3:4 & 3 KOLOM HALUS     */}
       {/* =============================================================== */}
-      <section className="rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xs flex flex-col items-center text-center transition-all duration-300">
+      <section className="portal-rise rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xs flex flex-col items-center text-center transition-all duration-300">
         {/* Foto 3:4 Besar di Tengah (Klik untuk Fullscreen Lightbox) */}
         <button
           type="button"
@@ -210,7 +210,7 @@ export function AkunClient({
       {/* =============================================================== */}
       {/* 2. SECTION: TAMPILAN (TEMA DARK / LIGHT / SYSTEM TOGGLE)        */}
       {/* =============================================================== */}
-      <section className="space-y-1.5">
+      <section className="portal-rise portal-rise-1 space-y-1.5">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
           Tampilan
         </h3>
@@ -276,7 +276,7 @@ export function AkunClient({
       {/* 3. SECTION: UANG JAJAN (Disembunyikan untuk AL-BAGHORY)        */}
       {/* =============================================================== */}
       {!isNonBillable && (
-      <section className="space-y-1.5">
+      <section className="portal-rise portal-rise-2 space-y-1.5">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
           Uang Jajan
         </h3>
@@ -311,7 +311,7 @@ export function AkunClient({
       {/* =============================================================== */}
       {/* 4. SECTION: KEAMANAN & AKSES                                   */}
       {/* =============================================================== */}
-      <section className="space-y-1.5">
+      <section className="portal-rise portal-rise-3 space-y-1.5">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
           Keamanan &amp; Akses
         </h3>
@@ -376,7 +376,7 @@ export function AkunClient({
       {/* =============================================================== */}
       {/* 5. SECTION: AKUN / KELUAR                                      */}
       {/* =============================================================== */}
-      <section className="space-y-1.5">
+      <section className="portal-rise portal-rise-4 space-y-1.5">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-1">
           Sesi Akun
         </h3>

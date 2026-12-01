@@ -18,6 +18,7 @@ import { getPortalStudentBilling } from '@/lib/portal/finance'
 import { formatPortalTimeWib, formatRupiah } from '@/lib/portal/format'
 import { toWibDateInputValue } from '@/lib/date/wib'
 import { BerandaWalletCard } from './_beranda-wallet-card'
+import { CountUpRupiah } from '../../_components/count-up'
 import { VaCopyButton } from './_va-copy-button'
 import { NotificationBadgeLink } from '@/components/notifications/notification-badge-link'
 import { PushPromptBanner } from '@/components/notifications/push-cards'
@@ -90,7 +91,7 @@ export default async function PortalBerandaPage() {
   return (
     <div className="px-5 space-y-4 pb-20 pt-1">
       {/* 1. TOP AREA: COMPACT GREETING & IDENTITAS SANTRI */}
-      <div className="flex items-center justify-between pt-5 pb-1">
+      <div className="portal-rise flex items-center justify-between pt-5 pb-1">
         <div className="min-w-0 flex-1 pr-3">
           <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-400 tracking-tight">
             {greeting}
@@ -190,7 +191,7 @@ export default async function PortalBerandaPage() {
           </p>
         </div>
       ) : (
-      <div className="space-y-2 pt-1">
+      <div className="portal-rise portal-rise-2 space-y-2 pt-1">
         <div className="flex items-center justify-between pb-0.5">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Tagihan pesantren
@@ -278,7 +279,7 @@ export default async function PortalBerandaPage() {
                   {hasRoutineBills ? 'Total belum dibayar' : 'Sisa uang bangunan (USPP)'}
                 </p>
                 <p className="text-3xl font-black font-mono tracking-tight text-slate-950 dark:text-white mt-1 tabular-nums">
-                  {formatRupiah(hasRoutineBills ? tagihanRemaining : usppRemaining)}
+                  <CountUpRupiah value={hasRoutineBills ? tagihanRemaining : usppRemaining} />
                 </p>
               </div>
               <span className="mt-0.5 shrink-0 inline-flex items-center gap-1.5 rounded-full bg-red-50 dark:bg-red-950/50 border border-red-100 dark:border-red-900/60 px-2.5 py-1 text-[11px] font-bold text-red-700 dark:text-red-300">
@@ -343,7 +344,7 @@ export default async function PortalBerandaPage() {
       )}
 
       {/* 5. KONDISI ANAK */}
-      <div className="space-y-2 pt-1">
+      <div className="portal-rise portal-rise-3 space-y-2 pt-1">
         <div className="flex items-center justify-between pb-0.5">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Kondisi anak

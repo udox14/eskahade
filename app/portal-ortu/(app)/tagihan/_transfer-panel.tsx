@@ -122,8 +122,12 @@ function nowLocalInput(): string {
 }
 
 export function TransferSheet({ transfer, open, onClose }: { transfer: PortalTransferSummary | null; open: boolean; onClose: () => void }) {
-  if (!transfer) return null
-  return <TransferSheetInner key={transfer.submissionId} transfer={transfer} open={open} onClose={onClose} />
+  // Simpan transfer terakhir agar animasi keluar sempat berjalan setelah parent mengosongkan state.
+  const [last, setLast] = useState<PortalTransferSummary | null>(transfer)
+  if (transfer && transfer !== last) setLast(transfer)
+  const shown = transfer ?? last
+  if (!shown) return null
+  return <TransferSheetInner key={shown.submissionId} transfer={shown} open={open && !!transfer} onClose={onClose} />
 }
 
 function TransferSheetInner({ transfer, open, onClose }: { transfer: PortalTransferSummary; open: boolean; onClose: () => void }) {

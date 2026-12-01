@@ -97,7 +97,7 @@ export default async function AbsensiPage({
         </div>
         <div className="h-2 rounded-full bg-white/20 overflow-hidden">
           <div
-            className="h-full rounded-full bg-[#bef264] transition-all duration-500"
+            className="portal-bar h-full rounded-full bg-[#bef264]"
             style={{ width: `${persen}%` }}
           />
         </div>

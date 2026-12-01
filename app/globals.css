@@ -251,6 +251,76 @@ body {
 }
 .portal-step { animation: portal-fade-slide 0.25s cubic-bezier(0.16, 1, 0.3, 1) both; }
 
+/* Transisi antar halaman portal */
+@keyframes portal-page-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.portal-page { animation: portal-page-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Daftar bertahap: set --i (indeks) lewat style */
+.portal-stagger { animation: portal-rise 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(min(var(--i, 0), 8) * 40ms); }
+
+/* Munculnya panel dengan skala halus */
+@keyframes portal-pop-in {
+  0%   { opacity: 0; transform: scale(0.6); }
+  60%  { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.portal-pop { animation: portal-pop-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* Bar progres terisi dari 0 */
+@keyframes portal-bar-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+.portal-bar { transform-origin: left center; animation: portal-bar-fill 0.7s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: 0.15s; }
+
+/* Batang grafik tumbuh dari bawah */
+@keyframes portal-bar-grow {
+  from { transform: scaleY(0); }
+  to   { transform: scaleY(1); }
+}
+.portal-grow { transform-origin: bottom center; animation: portal-bar-grow 0.5s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 35ms); }
+
+/* Getar singkat untuk pesan galat */
+@keyframes portal-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+.portal-shake { animation: portal-shake 0.35s ease-in-out both; }
+
+/* Centang yang "digambar" */
+@keyframes portal-draw {
+  from { stroke-dashoffset: 30; }
+  to   { stroke-dashoffset: 0; }
+}
+.portal-check-path { stroke-dasharray: 30; animation: portal-draw 0.45s 0.2s ease-out both; }
+
+/* Titik penanda berdenyut sekali */
+@keyframes portal-ping-once {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  100% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+}
+.portal-ping { animation: portal-ping-once 1.2s ease-out 2; }
+
+/* Bottom sheet: keluar */
+@keyframes portal-sheet-out {
+  from { transform: translateY(0); opacity: 1; }
+  to   { transform: translateY(32px); opacity: 0; }
+}
+@keyframes portal-fade-out { from { opacity: 1; } to { opacity: 0; } }
+.portal-sheet-out { animation: portal-sheet-out 0.2s ease-in both; }
+.portal-fade-out { animation: portal-fade-out 0.2s ease-in both; }
+
+/* Buka-tutup panel berdasarkan tinggi isi */
+.portal-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+.portal-collapse[data-open="true"] { grid-template-rows: 1fr; }
+.portal-collapse > div { overflow: hidden; min-height: 0; }
+
 .portal-theme .portal-card {
   background: var(--p-white);
   border: 1px solid var(--p-line);

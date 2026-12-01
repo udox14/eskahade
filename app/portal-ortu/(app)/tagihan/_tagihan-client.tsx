@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
@@ -29,6 +29,7 @@ import {
   parseRupiahDigits,
 } from '@/lib/portal/format'
 import { BottomSheet } from '../../_components/bottom-sheet'
+import { CountUpRupiah } from '../../_components/count-up'
 import { TransferSheet, TransferStatusCard, visibleTransfers, isTransferOpen } from './_transfer-panel'
 import type { PortalTransferSummary } from '@/lib/portal/finance'
 
@@ -305,6 +306,19 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
 
   const isSelectionActive = selectedItemsSummary.count > 0
 
+  // Bar "Tinjau pembayaran": tetap tampil sebentar saat pilihan dikosongkan agar bisa animasi keluar.
+  const [barMounted, setBarMounted] = useState(false)
+  const lastSelectionRef = useRef({ count: 0, grossAmount: 0 })
+  if (selectedItemsSummary.count > 0) {
+    lastSelectionRef.current = { count: selectedItemsSummary.count, grossAmount: selectedItemsSummary.grossAmount }
+  }
+  if (selectedItemsSummary.count > 0 && !barMounted) setBarMounted(true)
+  useEffect(() => {
+    if (selectedItemsSummary.count > 0) return
+    const t = setTimeout(() => setBarMounted(false), 200)
+    return () => clearTimeout(t)
+  }, [selectedItemsSummary.count])
+
   if (billingData.isNonBillable) {
     return (
       <div className="rounded-[22px] border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 text-center space-y-2 shadow-2xs">
@@ -321,7 +335,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
   return (
     <div className="space-y-6">
       {/* 1. TOP FEATURE SURFACE: HERO TOTAL / STATUS PEMILIHAN + BLENDED RIWAYAT BUTTON */}
-      <div className="rounded-[22px] bg-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] overflow-hidden">
+      <div className="portal-rise rounded-[22px] bg-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] overflow-hidden">
         <div className="p-5 space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#bef264]">
@@ -340,14 +354,14 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
 
           <div className="space-y-2.5">
             <p className="text-3xl font-black font-mono tracking-tight text-white">
-              {formatRupiah(billingData.obligations.totalRemaining)}
+              <CountUpRupiah value={billingData.obligations.totalRemaining} />
             </p>
 
             {billingData.obligations.totalRemaining > 0 ? (
               <div className="space-y-1.5">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15">
                   <div
-                    className="h-full rounded-full bg-[#bef264] transition-all duration-300"
+                    className="h-full rounded-full bg-[#bef264] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
                     style={{
                       width: `${Math.min(100, Math.round((selectedItemsSummary.grossAmount / billingData.obligations.totalRemaining) * 100))}%`,
                     }}
@@ -504,7 +518,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
 
       {/* 3. GROUP 1: TUNGGAKAN (Pure Red, judul simpel 'Tunggakan', item bersih 2 baris tanpa 'tunggakan periode sebelumnya') */}
       {pastObligations.length > 0 && (
-        <div className="space-y-2 pt-1">
+        <div className="portal-rise portal-rise-1 space-y-2 pt-1">
           <div className="flex items-center justify-between pb-0.5">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-500 shrink-0" />
@@ -615,7 +629,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
 
       {/* 6. TAGIHAN TAHUNAN (JIKA ADA) */}
       {annualObligations.length > 0 && (
-        <div className="space-y-2 pt-1">
+        <div className="portal-rise portal-rise-2 space-y-2 pt-1">
           <div className="pb-0.5">
             <h2 className="text-base sm:text-lg font-bold text-slate-950 dark:text-slate-100">
               Tagihan Tahunan
@@ -670,7 +684,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
           <CaretRight className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-90" weight="bold" />
         </summary>
 
-        <div className="space-y-3 pt-2">
+        <div className="portal-rise space-y-3 pt-2">
           <SelectPicker
             value={selectedAdvancePeriod}
             options={advancePeriodOptions}
@@ -877,12 +891,12 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
       </div>
 
       {/* 7. Ringkasan pilihan sebelum langkah review */}
-      {selectedItemsSummary.count > 0 && (
-        <div className="fixed bottom-[calc(64px+var(--sab))] left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-3 pb-2 animate-in slide-in-from-bottom-2 duration-200">
+      {barMounted && (
+        <div className={`fixed bottom-[calc(64px+var(--sab))] left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-3 pb-2 ${isSelectionActive ? 'animate-in slide-in-from-bottom-2 fade-in duration-200' : 'portal-sheet-out pointer-events-none'}`}>
           <div className="rounded-[22px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.14)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] space-y-2.5">
             <div className="flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-300">
-              <span>{selectedItemsSummary.count} item dipilih</span>
-              <span className="font-bold font-mono text-slate-950 dark:text-slate-100">{formatRupiah(selectedItemsSummary.grossAmount)}</span>
+              <span>{lastSelectionRef.current.count} item dipilih</span>
+              <span className="font-bold font-mono text-slate-950 dark:text-slate-100"><CountUpRupiah value={lastSelectionRef.current.grossAmount} duration={350} /></span>
             </div>
             <button
               type="button"
@@ -992,7 +1006,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
             )}
           </div>
           {paymentMethod === 'MANUAL_TRANSFER' && (
-            <div className="space-y-2">
+            <div className="portal-rise space-y-2">
               <h4 className="font-bold text-slate-900 dark:text-slate-100">Rekening tujuan</h4>
               <div className="grid gap-2" role="radiogroup" aria-label="Rekening tujuan">
                 {channels.transfer.accounts.map(account => {
@@ -1096,6 +1110,11 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
       >
         {checkoutResult && (
           <div className="space-y-4">
+            <div className="flex justify-center" aria-hidden>
+              <span className="portal-pop flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300">
+                <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path className="portal-check-path" d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              </span>
+            </div>
             {/* Kartu Total Transfer */}
             <div className="rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 p-4 border border-slate-200/80 dark:border-slate-700 text-center space-y-1">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">

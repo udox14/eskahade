@@ -31,7 +31,7 @@ export function VaCopyButton({ vaNumber }: { vaNumber: string }) {
     >
       {copied ? (
         <>
-          <Check className="w-3.5 h-3.5" />
+          <Check className="portal-pop w-3.5 h-3.5" />
           <span>Nomor VA Tersalin!</span>
         </>
       ) : (

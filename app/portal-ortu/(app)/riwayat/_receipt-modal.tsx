@@ -17,6 +17,7 @@ interface ReceiptModalProps {
   }
   letterheadProfile?: LetterheadProfile | null
   onClose: () => void
+  open?: boolean
 }
 
 function escapeHtml(value: unknown): string {
@@ -32,7 +33,7 @@ function escapeHtml(value: unknown): string {
   })
 }
 
-export function ReceiptModal({ item, santri, letterheadProfile, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ item, santri, letterheadProfile, onClose, open = true }: ReceiptModalProps) {
   const printRef = useRef<HTMLDivElement>(null)
 
   const dateFormatted = formatTanggalId(item.createdAt)
@@ -372,7 +373,7 @@ export function ReceiptModal({ item, santri, letterheadProfile, onClose }: Recei
 
   return (
     <BottomSheet
-      open={true}
+      open={open}
       onClose={onClose}
       title="Kuitansi Pembayaran"
       subtitle={`No. Bukti: ${paymentNumber}`}

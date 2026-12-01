@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -146,6 +146,14 @@ export function RiwayatClient({
   const router = useRouter()
   const [filter, setFilter] = useState<'ALL' | 'TAGIHAN' | 'UANG_JAJAN' | 'LEGACY'>('ALL')
   const [selectedReceipt, setSelectedReceipt] = useState<PortalTransactionHistoryItem | null>(null)
+  // Kuitansi tetap dirender sebentar setelah ditutup agar animasi keluar sempat berjalan.
+  const [receiptView, setReceiptView] = useState<PortalTransactionHistoryItem | null>(null)
+  if (selectedReceipt && receiptView !== selectedReceipt) setReceiptView(selectedReceipt)
+  useEffect(() => {
+    if (selectedReceipt) return
+    const t = setTimeout(() => setReceiptView(null), 250)
+    return () => clearTimeout(t)
+  }, [selectedReceipt])
   const [uploadFor, setUploadFor] = useState<string | null>(null)
   const [confirmCancelLegacyId, setConfirmCancelLegacyId] = useState<string | null>(null)
   const [cancelling, setCancelling] = useState<string | null>(null)
@@ -280,7 +288,7 @@ export function RiwayatClient({
                     <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">{items.length} transaksi</span>
                   </div>
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-2xs overflow-hidden">
-                    {items.map((item) => {
+                    {items.map((item, idx) => {
                       const isPaid = item.status === 'PAID' || item.status === 'COMPLETED'
                       const isCancelled = item.status === 'CANCELLED' || item.status === 'EXPIRED'
                       const isPending = item.status === 'PENDING'
@@ -300,7 +308,8 @@ export function RiwayatClient({
                               setSelectedReceipt(item)
                             }
                           }}
-                          className={`px-4 py-3.5 flex items-center justify-between gap-3 transition ${
+                          style={{ '--i': idx } as React.CSSProperties}
+                          className={`portal-stagger px-4 py-3.5 flex items-center justify-between gap-3 transition ${
                             isCancelled ? 'opacity-65' : ''
                           } ${
                             canOpenReceipt
@@ -429,7 +438,7 @@ export function RiwayatClient({
           </div>
 
           <div className="space-y-2.5">
-            {legacyItems.map((item) => {
+            {legacyItems.map((item, idx) => {
               const meta = LEGACY_STATUS_META[item.status]
               const StatusIcon = meta.icon
               const bisaBatal = item.status === 'menunggu_konfirmasi' || item.status === 'ditolak'
@@ -439,7 +448,8 @@ export function RiwayatClient({
               return (
                 <div
                   key={item.id}
-                  className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5"
+                  style={{ '--i': idx } as React.CSSProperties}
+                  className="portal-stagger p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2.5"
                 >
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
@@ -552,9 +562,10 @@ export function RiwayatClient({
       )}
 
       {/* 4. Modal Kuitansi Resmi Modern Sah */}
-      {selectedReceipt && (
+      {receiptView && (
         <ReceiptModal
-          item={selectedReceipt}
+          open={!!selectedReceipt}
+          item={receiptView}
           santri={santri}
           letterheadProfile={letterheadProfile}
           onClose={() => setSelectedReceipt(null)}

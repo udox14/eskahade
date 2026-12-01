@@ -274,7 +274,7 @@ export function AktivitasClient({
 
       {/* 2. TAB CONTENT: KEHADIRAN */}
       {activeTab === 'KEHADIRAN' && (
-        <section className="space-y-4">
+        <section className="portal-step space-y-4">
           {/* Sub-toggle: Mode Mingguan vs Bulanan */}
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-slate-700 dark:text-slate-300">Periode Kehadiran</span>
@@ -340,7 +340,7 @@ export function AktivitasClient({
 
                     <div className="h-2 w-full rounded-full bg-white/20 overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-[#bef264] transition-all duration-500"
+                        className="portal-bar h-full w-full rounded-full bg-[#bef264]"
                         style={{ width: `${persen7Hari}%` }}
                       />
                     </div>
@@ -373,7 +373,7 @@ export function AktivitasClient({
                     </h3>
 
                     <div className="grid grid-cols-7 gap-1.5">
-                      {days7.map(item => {
+                      {days7.map((item, di) => {
                         const isSelected = item.dateStr === selectedDay7Str
                         const s = resolveSessionStatus(item.dateStr, 'shubuh', detail7HariMap, validDates7HariSet, libur7HariSet)
                         const a = resolveSessionStatus(item.dateStr, 'ashar', detail7HariMap, validDates7HariSet, libur7HariSet)
@@ -395,7 +395,8 @@ export function AktivitasClient({
                             key={item.dateStr}
                             type="button"
                             onClick={() => setSelectedDay7Str(item.dateStr)}
-                            className={`flex flex-col items-center justify-between py-2 px-1 rounded-xl border transition-all cursor-pointer ${borderClass}`}
+                            style={{ '--i': di } as React.CSSProperties}
+                            className={`portal-stagger flex flex-col items-center justify-between py-2 px-1 rounded-xl border transition-all cursor-pointer ${borderClass}`}
                           >
                             <span className={`text-[10px] font-bold ${item.dayName === 'Ahd' ? 'text-red-500 dark:text-red-400' : 'text-slate-500 dark:text-slate-400'}`}>
                               {item.dayName}
@@ -611,7 +612,7 @@ export function AktivitasClient({
 
       {/* 3. TAB CONTENT: PELANGGARAN (REDESIGNED TOTAL!) */}
       {activeTab === 'PELANGGARAN' && (
-        <section className="space-y-4">
+        <section className="portal-step space-y-4">
           {/* KARTU STATUS KEDISIPLINAN (HERO BANNER) */}
           {disiplin.catatan === 0 ? (
             <div className="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900 p-6 text-center space-y-2">
@@ -652,7 +653,7 @@ export function AktivitasClient({
               </h3>
               <a href="/portal-ortu/pelanggaran" className="text-xs underline">Lihat seluruh riwayat</a>
               <div className="space-y-2">
-                {pelanggaran.map(item => {
+                {pelanggaran.map((item, pi) => {
                   const jenisKey = String(item.jenis).toUpperCase()
                   const jenisBadgeCls =
                     jenisKey === 'BERAT'
@@ -664,7 +665,8 @@ export function AktivitasClient({
                   return (
                     <div
                       key={item.id}
-                      className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2"
+                      style={{ '--i': pi } as React.CSSProperties}
+                      className="portal-stagger p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xs space-y-2"
                     >
                       <div className="flex items-center justify-between">
                         <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold whitespace-nowrap shrink-0 ${jenisBadgeCls}`}>
