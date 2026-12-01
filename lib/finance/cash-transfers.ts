@@ -272,7 +272,7 @@ export async function voidCashTransfer(
   if (!row) throw new Error('Mutasi kas tidak ditemukan.')
   if (row.status !== 'POSTED') throw new Error('Mutasi ini sudah dibatalkan.')
   if (row.statement_transaction_id) throw new Error('Mutasi ini sudah dicocokkan dengan rekening koran dan tidak bisa dibatalkan.')
-  const canVoid = row.operator_id === actor.userId || actor.roles.some(role => role === 'admin' || role === 'bendahara')
+  const canVoid = row.operator_id === actor.userId || actor.roles.some(role => role === 'admin' || role === 'bendahara' || role === 'admin_koperasi')
   if (!canVoid || actor.roles.includes('pimpinan')) throw new Error('FORBIDDEN: Hanya pencatat, Admin, atau Bendahara yang dapat membatalkan mutasi kas.')
   const session = await recalculateCashSession(row.cash_session_id)
   if (session.status !== 'OPEN') throw new Error('Sesi kas mutasi ini sudah ditutup. Koreksi lewat mutasi baru di sesi berikutnya.')

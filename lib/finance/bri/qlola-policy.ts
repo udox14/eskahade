@@ -116,19 +116,15 @@ export function canSubmitDistribution(
   method: BriDistributionMethod
 ): boolean {
   if (roles.includes('tester')) return false
-  // Maker/Signer Separation: admin_koperasi supervisi murni tidak boleh bertindak sebagai Maker sendirian
-  if (roles.includes('admin_koperasi') && !roles.some((r) => ['admin', 'bendahara', 'petugas_koperasi'].includes(r))) {
-    return false
-  }
   if (method === 'MANUAL_TRANSFER') {
-    return roles.some((r) => r === 'admin' || r === 'bendahara')
+    return roles.some((r) => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
   }
-  return roles.some((r) => ['admin', 'bendahara', 'petugas_koperasi'].includes(r))
+  return roles.some((r) => ['admin', 'bendahara', 'admin_koperasi', 'petugas_koperasi'].includes(r))
 }
 
 export function canCancelDistribution(roles: BriDistributionRole[]): boolean {
   if (roles.includes('tester')) return false
-  return roles.some((r) => r === 'admin' || r === 'bendahara')
+  return roles.some((r) => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
 }
 
 export function canViewDistribution(roles: BriDistributionRole[]): boolean {
@@ -139,12 +135,12 @@ export function canViewDistribution(roles: BriDistributionRole[]): boolean {
 
 export function canResolveDiscrepancy(roles: BriDistributionRole[]): boolean {
   if (roles.includes('tester')) return false
-  return roles.some((r) => r === 'admin' || r === 'bendahara')
+  return roles.some((r) => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
 }
 
 export function canAuthorizeManualProof(roles: BriDistributionRole[]): boolean {
   if (roles.includes('tester')) return false
-  return roles.some((r) => r === 'admin' || r === 'bendahara')
+  return roles.some((r) => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
 }
 
 /**

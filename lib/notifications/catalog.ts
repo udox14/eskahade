@@ -220,7 +220,7 @@ export const NOTIF_EVENTS: NotifEventDefinition[] = [
     push: 'Ada pembayaran BRIVA yang perlu ditinjau.',
     defaultPushPrivacy: 'FULL', link: '/dashboard/keuangan/rekonsiliasi',
     placeholders: [P.jumlah, P.jenis],
-    defaultRecipients: staff(['admin', 'bendahara']),
+    defaultRecipients: staff(['admin', 'bendahara', 'admin_koperasi']),
   },
   {
     code: 'STAFF_PENERBITAN_TAGIHAN_BERMASALAH', module: 'keuangan', category: 'kontrol_keuangan', audience: 'STAFF',
@@ -231,7 +231,7 @@ export const NOTIF_EVENTS: NotifEventDefinition[] = [
     push: 'Ada tagihan yang perlu diperiksa dari penerbitan otomatis.',
     defaultPushPrivacy: 'FULL', link: '/dashboard/keuangan/status-pembayaran',
     placeholders: [P.jumlah, P.periode],
-    defaultRecipients: staff(['admin', 'bendahara']),
+    defaultRecipients: staff(['admin', 'bendahara', 'admin_koperasi']),
   },
   {
     code: 'STAFF_SELISIH_KAS', module: 'koperasi', category: 'kontrol_keuangan', audience: 'STAFF',

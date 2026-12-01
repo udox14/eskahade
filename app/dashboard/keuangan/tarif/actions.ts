@@ -85,13 +85,12 @@ export interface UserFinancePermissions {
 }
 
 /**
- * Pengaturan umum keuangan (tarif, pembebasan, limit, kop, cutover) adalah wewenang Bendahara.
- * Admin/Petugas Koperasi tetap boleh membuka menu (untuk tab Jalur Pembayaran / BRIVA & Koperasi),
- * tetapi tidak boleh mengubah tab-tab ini.
+ * Pengaturan umum keuangan (tarif, pembebasan, limit, kop, cutover) adalah wewenang Bendahara
+ * dan Admin Koperasi (setara Bendahara sejak 2026-12-01). Petugas Koperasi hanya boleh membuka menu.
  */
 function canEditGeneralFinanceSettings(roles: readonly string[], demoRunsInSandbox: boolean): boolean {
   if (roles.includes('pimpinan')) return false
-  if (roles.some(role => role === 'admin' || role === 'bendahara')) return true
+  if (roles.some(role => role === 'admin' || role === 'bendahara' || role === 'admin_koperasi')) return true
   return roles.includes('demo') && hasFinanceMutateRole(roles, demoRunsInSandbox)
 }
 
@@ -222,7 +221,7 @@ async function assertMutationPermission(): Promise<{ userId: string; role: strin
   const canMutate = canEditGeneralFinanceSettings(roles, demoRunsInSandbox)
 
   if (!canMutate) {
-    throw new Error('Akses ditolak: tarif, pembebasan, limit, dan kop hanya dapat diubah oleh Admin atau Bendahara.')
+    throw new Error('Akses ditolak: tarif, pembebasan, limit, dan kop hanya dapat diubah oleh Admin, Bendahara, atau Admin Koperasi.')
   }
 
   return {

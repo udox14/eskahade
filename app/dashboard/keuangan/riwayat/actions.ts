@@ -41,6 +41,7 @@ export async function getGlobalHistoryData(
   const isPrivileged =
     roles.includes('admin') ||
     roles.includes('bendahara') ||
+    roles.includes('admin_koperasi') ||
     roles.includes('pimpinan') ||
     roles.includes('demo')
 
@@ -68,6 +69,7 @@ export async function getInitialHistoryData(): Promise<HistoryActionResponse> {
   const isPrivileged =
     roles.includes('admin') ||
     roles.includes('bendahara') ||
+    roles.includes('admin_koperasi') ||
     roles.includes('pimpinan') ||
     roles.includes('demo')
 

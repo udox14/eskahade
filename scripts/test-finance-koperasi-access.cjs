@@ -13,16 +13,14 @@ async function main() {
   const tarif = h.load('app/dashboard/keuangan/tarif/actions.ts')
   const penyaluran = h.load('app/dashboard/keuangan/penyaluran/actions.ts')
 
-  await test('Admin Koperasi: Jalur Pembayaran/BRIVA-Koperasi editable, tarif/pembebasan/limit read-only', async () => {
+  await test('Admin Koperasi setara Bendahara: tarif/limit editable + Jalur Pembayaran/BRIVA-Koperasi', async () => {
     as('admin_koperasi')
     const data = await tarif.getPengaturanKeuanganData()
-    assert.equal(data.userPermissions.canMutate, false)
+    assert.equal(data.userPermissions.canMutate, true)
     assert.equal(data.userPermissions.canConfigureKoperasi, true)
-    const limit = await tarif.updateGlobalDailyLimitAction(50000)
-    assert.equal(limit.success, false); assert.match(String(limit.error ?? ''), /Admin atau Bendahara/)
-    const res = await tarif.createTariffAction({ item_type: 'SPP', nominal: 100000, effective_from: '2026-07-01' })
-    assert.equal(res.success, false)
-    assert.match(String(res.error ?? ''), /Admin atau Bendahara/)
+    const limit = await tarif.updateGlobalDailyLimitAction(60000)
+    assert.doesNotMatch(String(limit.error ?? ''), /Admin, Bendahara/)
+    assert.equal(h.db.prepare("SELECT value FROM app_settings WHERE key='uang_jajan_global_daily_limit'").get().value, '60000')
   })
 
   await test('Petugas Koperasi cannot change general finance settings either', async () => {
@@ -31,14 +29,14 @@ async function main() {
     assert.equal(data.userPermissions.canMutate, false)
     assert.equal(data.userPermissions.canConfigureKoperasi, false)
     const limit = await tarif.updateGlobalDailyLimitAction(50000)
-    assert.equal(limit.success, false); assert.match(String(limit.error ?? ''), /Admin atau Bendahara/)
+    assert.equal(limit.success, false); assert.match(String(limit.error ?? ''), /Admin, Bendahara, atau Admin Koperasi/)
   })
 
   await test('Bendahara keeps tarif rights; Koperasi fee settings stay Admin/Admin Koperasi', async () => {
     as('bendahara')
     // revalidatePath is unavailable outside Next.js; the permission check and the write still happen first.
     const saved = await tarif.updateGlobalDailyLimitAction(80000)
-    assert.doesNotMatch(String(saved.error ?? ''), /Admin atau Bendahara/)
+    assert.doesNotMatch(String(saved.error ?? ''), /Admin, Bendahara/)
     assert.equal(h.db.prepare("SELECT value FROM app_settings WHERE key='uang_jajan_global_daily_limit'").get().value, '80000')
     const data = await tarif.getPengaturanKeuanganData()
     assert.equal(data.userPermissions.canMutate, true)
@@ -54,7 +52,7 @@ async function main() {
       admin: [true, true, true],
       bendahara: [true, true, true],
       petugas_koperasi: [true, false, false],
-      admin_koperasi: [false, false, true],
+      admin_koperasi: [true, true, true],
       pimpinan: [false, false, false],
     }
     for (const [role, [disburse, transfer, accounts]] of Object.entries(expected)) {
@@ -79,6 +77,29 @@ async function main() {
     assert.deepEqual(roles('/dashboard/keuangan/laporan'), ['admin', 'bendahara', 'pimpinan', 'admin_koperasi'])
     assert.deepEqual(roles('/dashboard/keuangan/penyaluran'), ['admin', 'bendahara', 'pimpinan', 'custom_role', 'admin_koperasi', 'petugas_koperasi'])
     assert.deepEqual(roles('/dashboard/keuangan/rekonsiliasi'), ['admin', 'bendahara', 'pimpinan'])
+  })
+
+  await test('migration 0206 gives Admin Koperasi the Bendahara finance menus, idempotent', async () => {
+    const db = new DatabaseSync(':memory:')
+    db.exec(`CREATE TABLE fitur_akses (href TEXT UNIQUE, roles TEXT)`)
+    db.exec(`INSERT INTO fitur_akses VALUES
+      ('/dashboard/keuangan','["admin","bendahara","pimpinan"]'),
+      ('/dashboard/keuangan/status-pembayaran','["admin","bendahara","pimpinan"]'),
+      ('/dashboard/keuangan/rekonsiliasi','["admin","bendahara","pimpinan","custom_role"]'),
+      ('/dashboard/keuangan/riwayat','["admin","bendahara","pimpinan"]'),
+      ('/dashboard/keuangan/laporan','["admin","bendahara","pimpinan","admin_koperasi"]'),
+      ('/dashboard/keuangan/non-spp','["admin","bendahara"]'),
+      ('/dashboard/keuangan/broken','not-json')`)
+    const sql = fs.readFileSync('migrations/0206_finance_admin_koperasi_parity.sql', 'utf8')
+    db.exec(sql); db.exec(sql)
+    const roles = href => db.prepare('SELECT roles FROM fitur_akses WHERE href=?').get(href).roles
+    for (const href of ['/dashboard/keuangan', '/dashboard/keuangan/status-pembayaran', '/dashboard/keuangan/riwayat']) {
+      assert.deepEqual(JSON.parse(roles(href)), ['admin', 'bendahara', 'pimpinan', 'admin_koperasi'], href)
+    }
+    assert.deepEqual(JSON.parse(roles('/dashboard/keuangan/rekonsiliasi')), ['admin', 'bendahara', 'pimpinan', 'custom_role', 'admin_koperasi'])
+    assert.deepEqual(JSON.parse(roles('/dashboard/keuangan/laporan')), ['admin', 'bendahara', 'pimpinan', 'admin_koperasi'])
+    assert.deepEqual(JSON.parse(roles('/dashboard/keuangan/non-spp')), ['admin', 'bendahara'])
+    assert.equal(roles('/dashboard/keuangan/broken'), 'not-json')
   })
 
   await test('migration 0201 adds the Kas Bank menu once and keeps customised roles', async () => {

@@ -83,7 +83,7 @@ export async function executeSettlementTransition(
   const collectionAccount=getCollectionAccountNo()
   if(!collectionAccount || statementTx.account_no.trim()!==collectionAccount)throw new Error('STATEMENT_COLLECTION_ACCOUNT_MISMATCH')
   if(matchStrength==='MANUAL_RESOLVED') {
-    await assertStoredFinanceRole(verifiedBy||'',['admin','bendahara'])
+    await assertStoredFinanceRole(verifiedBy||'',['admin','bendahara','admin_koperasi'])
     const review=await queryOne<{external_reference:string|null}>('SELECT external_reference FROM finance_reconciliation_items WHERE id=?',[input.reconciliationItemId])
     if(!input.resolutionNotes?.trim() || review?.external_reference!==statementTx.id)throw new Error('MANUAL_RESOLUTION_EVIDENCE_REQUIRED')
   }

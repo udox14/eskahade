@@ -181,7 +181,7 @@ export default function KasBankContent({ initialData }: { initialData: Data }) {
     !row.statement_transaction_id &&
     row.session_status === 'OPEN' &&
     (row.operator_id === data.viewer.id ||
-      data.viewer.roles.some(r => r === 'admin' || r === 'bendahara'))
+      data.viewer.roles.some(r => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi'))
 
   const dateInputClass =
     'w-full min-h-[44px] sm:min-h-[38px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-600/15'

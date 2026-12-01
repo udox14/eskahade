@@ -21,7 +21,7 @@ const DEFAULTS: Record<string, DashboardWidgetKey[]> = {
   admin: ['attention', 'attendance', 'payments', 'wallet', 'cash', 'activity'],
   pimpinan: ['attention', 'attendance', 'payments', 'wallet', 'cash', 'activity'],
   bendahara: ['payments', 'wallet', 'cash', 'activity'],
-  admin_koperasi: ['wallet', 'cash', 'activity'],
+  admin_koperasi: ['payments', 'wallet', 'cash', 'activity'],
   petugas_koperasi: ['wallet', 'cash', 'activity'],
   dewan_santri: ['attention', 'permissions', 'attendance', 'activity'],
   pengurus_asrama: ['attention', 'permissions', 'attendance', 'activity'],

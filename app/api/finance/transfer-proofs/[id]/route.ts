@@ -19,7 +19,7 @@ async function authorize(id: string, hash: string | null): Promise<string> {
   let allowed = !!parent && !parent.must_change_password && parent.santri_id === row.santri_id && !hash
   if (!allowed && staff) {
     const roles = getEffectiveRoles(staff)
-    const privileged = roles.some(role => ['admin', 'bendahara', 'pimpinan'].includes(role))
+    const privileged = roles.some(role => ['admin', 'bendahara', 'admin_koperasi', 'pimpinan'].includes(role))
     if (privileged || await canAccessFeatureForSession(staff, TRANSFER_FEATURE_PATH)) {
       allowed = scopeAllows(await getVerifierScope(staff), row.asrama)
     }

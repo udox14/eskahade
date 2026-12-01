@@ -82,7 +82,7 @@ export async function recoverMissedPaymentFromStatement(
   const { statementTransactionId, orderId, recoveredBy, recoveryNotes } = input
   const timestamp = now()
 
-  if(recoveredBy)await assertStoredFinanceRole(recoveredBy,['admin','bendahara'])
+  if(recoveredBy)await assertStoredFinanceRole(recoveredBy,['admin','bendahara','admin_koperasi'])
   if(!recoveredBy || !recoveryNotes?.trim() || !input.reconciliationItemId)throw new Error('MANUAL_RESOLUTION_REQUIRED: Recovery membutuhkan operator, catatan dan kasus rekonsiliasi resmi.')
   const collectionAccount=getCollectionAccountNo()
   if(!collectionAccount)throw new Error('COLLECTION_ACCOUNT_REQUIRED')

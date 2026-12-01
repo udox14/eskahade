@@ -19,8 +19,8 @@ export async function linkCashTransferAction(input: {
 }): Promise<{ success: true } | { success: false; error: string }> {
   try {
     const { session, roles } = await authorizeFinanceFeature(PATH, true)
-    if (!roles.some(role => role === 'admin' || role === 'bendahara')) {
-      throw new Error('Pencocokan mutasi kas hanya dapat dilakukan Admin atau Bendahara.')
+    if (!roles.some(role => role === 'admin' || role === 'bendahara' || role === 'admin_koperasi')) {
+      throw new Error('Pencocokan mutasi kas hanya dapat dilakukan Admin, Bendahara, atau Admin Koperasi.')
     }
     await linkCashTransferToStatement(session.id, input)
     revalidatePath(PATH)

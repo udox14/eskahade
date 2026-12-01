@@ -9,7 +9,7 @@ export default async function RekonsiliasiPage() {
   try {
     await guardPage('/dashboard/keuangan/rekonsiliasi')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Ambil data awal untuk tab default (SETTLEMENT)

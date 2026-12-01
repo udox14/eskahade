@@ -9,7 +9,7 @@ export default async function RiwayatTransaksiPage() {
   try {
     await guardPage('/dashboard/keuangan/riwayat')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Ambil data transaksi global awal dan opsi filter

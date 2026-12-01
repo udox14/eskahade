@@ -944,8 +944,8 @@ export async function executeDistribution(
   assertDistributionMethodEnabled(method)
   if(!input.idempotencyKey) throw new Error('Idempotency key penyaluran wajib diisi.')
   const operator=await queryOne<{role:string}>('SELECT role FROM users WHERE id=?',[input.transferredBy])
-  if(!operator || !['admin','bendahara','petugas_koperasi'].includes(operator.role)) throw new Error('Tidak berwenang menyalurkan dana.')
-  if(method==='MANUAL_TRANSFER'&&!['admin','bendahara'].includes(operator.role)) throw new Error('Transfer manual hanya untuk Admin/Bendahara.')
+  if(!operator || !['admin','bendahara','admin_koperasi','petugas_koperasi'].includes(operator.role)) throw new Error('Tidak berwenang menyalurkan dana.')
+  if(method==='MANUAL_TRANSFER'&&!['admin','bendahara','admin_koperasi'].includes(operator.role)) throw new Error('Transfer manual hanya untuk Admin/Bendahara/Admin Koperasi.')
   if(method==='CASH'&&!input.receivingPersonName?.trim()) throw new Error('Nama penerima kas wajib diisi.')
   if(method==='MANUAL_TRANSFER'&&(!input.referenceNumber?.trim()||!input.proofAttachmentUrl)) throw new Error('Referensi bank dan bukti transfer wajib diisi.')
   const proof=input.proofAttachmentUrl?await validateFinancialProof(input.proofAttachmentUrl,input.transferredBy):null
@@ -1013,7 +1013,7 @@ export async function cancelDistribution(
 ): Promise<{ success: boolean; error?: string }> {
   const dist=await queryOne<{method:string;status:string}>('SELECT method,status FROM finance_distributions WHERE id=?',[distributionId])
   if(!dist)return {success:false,error:'Penyaluran tidak ditemukan.'}
-  const operator={role:await assertStoredFinanceRole(cancelledBy,['admin','bendahara','petugas_koperasi'])}
+  const operator={role:await assertStoredFinanceRole(cancelledBy,['admin','bendahara','admin_koperasi','petugas_koperasi'])}
   const {cashManualDistributionService}=await import('./distribution-cash-manual-service')
   const input={distributionId,operatorId:cancelledBy,operatorRole:operator.role,reason}
   if(dist.method==='CASH')await cashManualDistributionService.cancelCashDistribution(input)

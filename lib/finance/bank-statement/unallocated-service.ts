@@ -114,7 +114,7 @@ export async function recordUnallocatedStatementPayment(
   // Student identity cannot be inferred from statement remark regex; strictly requires operator input.
   let resolvedSantriId: string | null = null
   if(input.santriId){
-    await assertStoredFinanceRole(recordedBy||'',['admin','bendahara'])
+    await assertStoredFinanceRole(recordedBy||'',['admin','bendahara','admin_koperasi'])
     if(!reason?.trim())throw new Error('MANUAL_IDENTIFICATION_REQUIRED')
     const collectionAccountNo=getCollectionAccountNo()
     if(!collectionAccountNo || statementTx.account_no!==collectionAccountNo)throw new Error('COLLECTION_ACCOUNT_MISMATCH')

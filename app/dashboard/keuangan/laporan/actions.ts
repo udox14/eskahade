@@ -53,6 +53,7 @@ async function assertReportPermission(): Promise<void> {
   const isPrivileged =
     roles.includes('admin') ||
     roles.includes('bendahara') ||
+    roles.includes('admin_koperasi') ||
     roles.includes('pimpinan') ||
     roles.includes('demo')
 

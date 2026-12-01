@@ -9,7 +9,7 @@ export default async function PengaturanKeuanganPage() {
   try {
     await guardPage('/dashboard/keuangan/tarif')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Muat dataset awal SPA modul pengaturan keuangan

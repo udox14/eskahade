@@ -1008,7 +1008,7 @@ export class BriQlolaDistributionService {
       }
 
       if (!canAuthorizeManualProof([operatorUser.role as BriDistributionRole])) {
-        throw new Error(`Role operator "${operatorUser.role}" tidak memiliki kewenangan otorisasi manual pembuktian penyaluran (wajib admin atau bendahara).`)
+        throw new Error(`Role operator "${operatorUser.role}" tidak memiliki kewenangan otorisasi manual pembuktian penyaluran (wajib admin, bendahara, atau admin_koperasi).`)
       }
 
       operatorAuthorizedBy = operatorUser.id

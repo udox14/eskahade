@@ -869,7 +869,7 @@ INSERT INTO finance_obligations (id, santri_id, item_type, period, amount_expect
         operatorRole: 'petugas_koperasi', // Petugas kasir tidak berwenang
       })
     },
-    /Hanya role "admin" atau "bendahara" yang berwenang mengesahkan bukti penyaluran manual/i
+    /Hanya role "admin", "bendahara", atau "admin_koperasi" yang berwenang mengesahkan bukti penyaluran manual/i
   )
 
   // Dengan role bendahara -> SUKSES
@@ -1814,7 +1814,7 @@ INSERT INTO finance_obligations (id, santri_id, item_type, period, amount_expect
         operatorRole: 'petugas_koperasi', // Non-supervisor
       })
     },
-    /Hanya role "admin" atau "bendahara" yang berwenang/i
+    /Hanya role "admin", "bendahara", atau "admin_koperasi" yang berwenang/i
   )
 
   // With admin role -> succeeds as MANUAL_RESOLVED with complete audit trail

@@ -277,7 +277,7 @@ export async function loadDashboardWidgets(
 ): Promise<DashboardWidgetData[]> {
   const roles = getEffectiveRoles(session)
   const today = toWibDateInputValue()
-  const unrestricted = roles.some(role => ['admin', 'pimpinan', 'sekpen', 'dewan_santri', 'keamanan', 'bendahara', 'demo', 'tester', 'akademik'].includes(role))
+  const unrestricted = roles.some(role => ['admin', 'pimpinan', 'sekpen', 'dewan_santri', 'keamanan', 'bendahara', 'admin_koperasi', 'demo', 'tester', 'akademik'].includes(role))
   const ctx: Context = {
     session, roles, hrefs, today, monthStart: `${today.slice(0, 7)}-01`,
     nextMonthStart: nextMonth(today), asrama: session.asrama_binaan,

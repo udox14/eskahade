@@ -1014,7 +1014,7 @@ export async function getLoketCurrentSessionTransactions(
 ): Promise<LoketSessionTransactionItem[]> {
   const {userId,roles}=await authorizeLoketOperator()
   const owner=await queryOne<{operator_id:string}>('SELECT operator_id FROM finance_cash_sessions WHERE id=?',[sessionId])
-  if(!owner || (owner.operator_id!==userId && !roles.some(r=>['admin','bendahara','pimpinan'].includes(r))))throw new Error('FORBIDDEN')
+  if(!owner || (owner.operator_id!==userId && !roles.some(r=>['admin','bendahara','admin_koperasi','pimpinan'].includes(r))))throw new Error('FORBIDDEN')
 
   // 1. Ambil penarikan dari finance_wallet_ledger
   const withdrawals = await query<{
@@ -1118,7 +1118,7 @@ export async function getPastCashSessions(options?: {
   pageSize?: number
 }): Promise<{ items: FinanceCashSession[]; total: number }> {
   const {userId,roles}=await authorizeLoketOperator()
-  return getCashSessionHistory({...options,operatorId:roles.some(r=>['admin','bendahara','pimpinan'].includes(r))?undefined:userId})
+  return getCashSessionHistory({...options,operatorId:roles.some(r=>['admin','bendahara','admin_koperasi','pimpinan'].includes(r))?undefined:userId})
 }
 
 // ─── MUTASI KAS BANK ↔ TUNAI ──────────────────────────────────────────────
@@ -1135,7 +1135,7 @@ export async function listLoketCashTransfersAction(sessionId: string): Promise<L
   try {
     const { userId, roles } = await authorizeLoketOperator()
     const owner = await queryOne<{ operator_id: string }>('SELECT operator_id FROM finance_cash_sessions WHERE id = ?', [sessionId])
-    if (!owner || (owner.operator_id !== userId && !roles.some(r => ['admin', 'bendahara', 'pimpinan'].includes(r)))) {
+    if (!owner || (owner.operator_id !== userId && !roles.some(r => ['admin', 'bendahara', 'admin_koperasi', 'pimpinan'].includes(r)))) {
       throw new Error('FORBIDDEN: Sesi kas bukan milik Anda.')
     }
     return { success: true, data: await listCashTransfersForSession(sessionId) }

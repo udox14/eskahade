@@ -9,7 +9,7 @@ export default async function PenyaluranPage() {
   try {
     await guardPage('/dashboard/keuangan/penyaluran')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Ambil dataset awal untuk tab default (Bendahara)

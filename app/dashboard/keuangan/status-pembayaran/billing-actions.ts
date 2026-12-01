@@ -20,7 +20,7 @@ export async function getBillingMonitorAction() {
     billingReviewCount({ query,queryOne,execute }),
     query<{ id: string; nama_jasa: string; jenis: string }>("SELECT id,nama_jasa,jenis FROM master_jasa WHERE jenis IN ('Makan','Cuci') ORDER BY nama_jasa"),
   ])
-  return { issues,runs,legacyPending: legacy,providers,canVerifyHistorical:roles.some(r=>r==='admin'||r==='bendahara') }
+  return { issues,runs,legacyPending: legacy,providers,canVerifyHistorical:roles.some(r=>r==='admin'||r==='bendahara'||r==='admin_koperasi') }
 }
 
 /**
@@ -44,7 +44,7 @@ export async function syncLegacyPaymentsChunkAction() {
 
 export async function verifyHistoricalBillingProviderAction(input: HistoricalProviderEvidence) {
   const { session,roles } = await authorizeFinanceFeature(PATH,true)
-  if (!roles.some(r=>r==='admin'||r==='bendahara')) throw new Error('FORBIDDEN: Verifikasi bukti historis memerlukan Admin atau Bendahara.')
+  if (!roles.some(r=>r==='admin'||r==='bendahara'||r==='admin_koperasi')) throw new Error('FORBIDDEN: Verifikasi bukti historis memerlukan Admin, Bendahara, atau Admin Koperasi.')
   return verifyHistoricalProviderEvidence({ query,queryOne,execute,batch },input,session.id)
 }
 

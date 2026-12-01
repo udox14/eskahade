@@ -9,10 +9,10 @@ import {
 } from '@/lib/finance/statement-import'
 import type { StatementColumnMapping, StatementDateOrder } from '@/lib/finance/statement-csv'
 
-// Sama seperti penyelesaian settlement (MANUAL_RESOLVED): hanya admin & bendahara.
+// Sama seperti penyelesaian settlement (MANUAL_RESOLVED): hanya admin, bendahara & admin koperasi.
 async function operator() {
   const auth = await authorizeFinanceFeature('/dashboard/keuangan/rekonsiliasi', true)
-  if (!auth.roles.some((r) => ['admin', 'bendahara'].includes(r))) throw new Error('FORBIDDEN')
+  if (!auth.roles.some((r) => ['admin', 'bendahara', 'admin_koperasi'].includes(r))) throw new Error('FORBIDDEN')
   return auth.session
 }
 

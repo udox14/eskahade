@@ -155,8 +155,8 @@ export async function authorizeUser(): Promise<{
   const canMutate = !isViewOnly && hasFinanceMutateRole(roles, demoRunsInSandbox)
   const demoSandbox = roles.includes('demo') && canMutate
   // Sama dengan pemeriksaan di recordDistributionAction / executeDistribution & aksi rekening.
-  const canDisburse = canMutate && (demoSandbox || roles.some(r => ['admin', 'bendahara', 'petugas_koperasi'].includes(r)))
-  const canTransfer = canMutate && (demoSandbox || roles.some(r => r === 'admin' || r === 'bendahara'))
+  const canDisburse = canMutate && (demoSandbox || roles.some(r => ['admin', 'bendahara', 'admin_koperasi', 'petugas_koperasi'].includes(r)))
+  const canTransfer = canMutate && (demoSandbox || roles.some(r => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi'))
   const canManageAccounts = canMutate && (demoSandbox || roles.some(r => ['admin', 'admin_koperasi', 'bendahara'].includes(r)))
 
   return {
@@ -285,24 +285,18 @@ export async function recordDistributionAction(
     )
   }
 
-  // Admin Koperasi DILARANG mengajukan atau mencatat penyaluran dana (hak operasional/pesantren)
-  const isOnlyAdminKoperasi = roles.includes('admin_koperasi') && !roles.some(r => ['admin', 'bendahara', 'petugas_koperasi'].includes(r))
-  if (isOnlyAdminKoperasi) {
-    throw new Error('Akses ditolak: Role admin_koperasi tidak memiliki hak untuk mengajukan atau mencatat penyaluran dana.')
-  }
-
   const effectiveMethod = (input.method === 'TRANSFER' ? 'MANUAL_TRANSFER' : input.method) || 'BRI_QLOLA'
   if (effectiveMethod === 'MANUAL_TRANSFER') {
-    // Manual Transfer: ONLY 'admin', 'bendahara' (disallow 'petugas_koperasi')
-    const canManual = roles.some(r => r === 'admin' || r === 'bendahara')
+    // Manual Transfer: 'admin', 'bendahara', 'admin_koperasi' (disallow 'petugas_koperasi')
+    const canManual = roles.some(r => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
     if (!canManual) {
-      throw new Error('Akses ditolak: Penyaluran melalui Manual Transfer hanya dapat dilakukan oleh Admin atau Bendahara.')
+      throw new Error('Akses ditolak: Penyaluran melalui Manual Transfer hanya dapat dilakukan oleh Admin, Bendahara, atau Admin Koperasi.')
     }
   } else if (effectiveMethod === 'BRI_QLOLA' || effectiveMethod === 'CASH') {
-    // BRI_QLOLA dan CASH: 'admin', 'bendahara', 'petugas_koperasi'
-    const canSubmit = roles.some(r => ['admin', 'bendahara', 'petugas_koperasi'].includes(r))
+    // BRI_QLOLA dan CASH: 'admin', 'bendahara', 'admin_koperasi', 'petugas_koperasi'
+    const canSubmit = roles.some(r => ['admin', 'bendahara', 'admin_koperasi', 'petugas_koperasi'].includes(r))
     if (!canSubmit) {
-      throw new Error(`Akses ditolak: Penyaluran ${effectiveMethod} hanya dapat diajukan oleh Admin, Bendahara, atau Petugas Koperasi.`)
+      throw new Error(`Akses ditolak: Penyaluran ${effectiveMethod} hanya dapat diajukan oleh Admin, Bendahara, Admin Koperasi, atau Petugas Koperasi.`)
     }
   }
 
@@ -329,9 +323,9 @@ export async function cancelDistributionAction(
     throw new Error('Akses ditolak: Anda tidak memiliki izin untuk membatalkan penyaluran dana.')
   }
 
-  const canCancel = roles.some(r => r === 'admin' || r === 'bendahara')
+  const canCancel = roles.some(r => r === 'admin' || r === 'bendahara' || r === 'admin_koperasi')
   if (!canCancel) {
-    throw new Error('Akses ditolak: Pembatalan penyaluran dana hanya dapat dilakukan oleh Admin atau Bendahara.')
+    throw new Error('Akses ditolak: Pembatalan penyaluran dana hanya dapat dilakukan oleh Admin, Bendahara, atau Admin Koperasi.')
   }
 
   if (!reason || reason.trim().length === 0) {

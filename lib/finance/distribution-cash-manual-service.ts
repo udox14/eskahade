@@ -191,13 +191,13 @@ export class CashManualDistributionService {
 
   /**
    * Helper RBAC: Validasi pengesahan bukti manual (MANUAL_OFFICIAL_PROOF).
-   * Hanya role admin atau bendahara yang berwenang.
+   * Hanya role admin, bendahara, atau admin_koperasi yang berwenang.
    */
   async assertManualProofAuthorizer(operatorId: string, operatorRole: string): Promise<void> {
     await this.assertFinanceOperator(operatorId, operatorRole)
     const role = (operatorRole || '').toLowerCase().trim()
-    if (role !== 'admin' && role !== 'bendahara') {
-      throw new Error(`Hanya role "admin" atau "bendahara" yang berwenang mengesahkan bukti penyaluran manual (MANUAL_OFFICIAL_PROOF). Role saat ini: "${operatorRole}".`)
+    if (role !== 'admin' && role !== 'bendahara' && role !== 'admin_koperasi') {
+      throw new Error(`Hanya role "admin", "bendahara", atau "admin_koperasi" yang berwenang mengesahkan bukti penyaluran manual (MANUAL_OFFICIAL_PROOF). Role saat ini: "${operatorRole}".`)
     }
   }
 
@@ -288,16 +288,16 @@ export class CashManualDistributionService {
 
     // Operator binding & ownership RBAC (Point 5):
     // Operator drawer check: drawer belongs to session.operator_id.
-    // If different, only supervisor (admin / bendahara) can override.
+    // If different, only supervisor (admin / bendahara / admin_koperasi) can override.
     if (session.operator_id !== input.operatorId) {
       const role = (input.operatorRole || '').toLowerCase().trim()
-      if (role === 'admin' || role === 'bendahara') {
+      if (role === 'admin' || role === 'bendahara' || role === 'admin_koperasi') {
         console.warn(
           `[AUDIT] BRI_CASH_SESSION_SUPERVISOR_OVERRIDE: Operator "${input.operatorId}" (${input.operatorRole}) menggunakan sesi kas "${session.id}" milik operator "${session.operator_id}".`
         )
       } else {
         throw new Error(
-          `OPERATOR_DRAWER_MISMATCH: Operator "${input.operatorId}" tidak berhak menggunakan laci kas milik operator lain ("${session.operator_id}"). Diperlukan supervisi admin/bendahara.`
+          `OPERATOR_DRAWER_MISMATCH: Operator "${input.operatorId}" tidak berhak menggunakan laci kas milik operator lain ("${session.operator_id}"). Diperlukan supervisi admin/bendahara/admin koperasi.`
         )
       }
     }
@@ -455,16 +455,16 @@ export class CashManualDistributionService {
 
     // Operator binding & ownership RBAC:
     // Operator drawer check: drawer belongs to session.operator_id.
-    // If different, only supervisor (admin / bendahara) can override.
+    // If different, only supervisor (admin / bendahara / admin_koperasi) can override.
     if (session.operator_id !== input.operatorId) {
       const role = (input.operatorRole || '').toLowerCase().trim()
-      if (role === 'admin' || role === 'bendahara') {
+      if (role === 'admin' || role === 'bendahara' || role === 'admin_koperasi') {
         console.warn(
           `[AUDIT] BRI_CASH_SESSION_SUPERVISOR_OVERRIDE: Operator "${input.operatorId}" (${input.operatorRole}) memfinalisasi penyaluran kas sesi "${session.id}" milik operator "${session.operator_id}".`
         )
       } else {
         throw new Error(
-          `OPERATOR_DRAWER_MISMATCH: Operator "${input.operatorId}" tidak berhak menggunakan laci kas milik operator lain ("${session.operator_id}"). Diperlukan supervisi admin/bendahara.`
+          `OPERATOR_DRAWER_MISMATCH: Operator "${input.operatorId}" tidak berhak menggunakan laci kas milik operator lain ("${session.operator_id}"). Diperlukan supervisi admin/bendahara/admin koperasi.`
         )
       }
     }
@@ -934,7 +934,7 @@ export class CashManualDistributionService {
       derivedStrength = 'MANUAL_RESOLVED'
       source = 'BANK_RECEIPT'
     } else if (input.evidenceType === 'BANK_STATEMENT_DEBIT') {
-      // Otorisasi supervisi: Hanya role admin atau bendahara yang berwenang mengesahkan resolusi manual berbasis mutasi bank
+      // Otorisasi supervisi: Hanya role admin, bendahara, atau admin_koperasi yang berwenang mengesahkan resolusi manual berbasis mutasi bank
       await this.assertManualProofAuthorizer(input.operatorId, input.operatorRole)
 
       if (!input.statementTransactionId) {

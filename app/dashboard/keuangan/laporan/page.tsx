@@ -9,7 +9,7 @@ export default async function LaporanKeuanganPage() {
   try {
     await guardPage('/dashboard/keuangan/laporan')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Muat data inisial filter options dan laporan penerimaan default

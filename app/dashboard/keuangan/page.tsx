@@ -9,7 +9,7 @@ export default async function DashboardKeuanganPage() {
   try {
     await guardPage('/dashboard/keuangan')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   // 2. Ambil data dashboard keuangan awal

@@ -583,8 +583,11 @@ async function runTests() {
   assert.strictEqual(canSubmitDistribution(['petugas_koperasi'], 'BRI_QLOLA'), true)
   assert.strictEqual(canCancelDistribution(['petugas_koperasi']), false)
 
-  // 7.3 Admin Koperasi alone cannot submit directly (Maker/Signer separation)
-  assert.strictEqual(canSubmitDistribution(['admin_koperasi'], 'BRI_QLOLA'), false)
+  // 7.3 Admin Koperasi setara Bendahara (2026-12-01); Signer tetap di QLola (non-STP)
+  assert.strictEqual(canCreateDistributionDraft(['admin_koperasi']), true)
+  assert.strictEqual(canSubmitDistribution(['admin_koperasi'], 'BRI_QLOLA'), true)
+  assert.strictEqual(canSubmitDistribution(['admin_koperasi'], 'MANUAL_TRANSFER'), true)
+  assert.strictEqual(canCancelDistribution(['admin_koperasi']), true)
 
   // 7.4 Tester is strictly read-only
   assert.strictEqual(canCreateDistributionDraft(['tester']), false)

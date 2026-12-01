@@ -553,7 +553,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     </table></div>
     <div>
       <ul class="tight" style="margin-top:0">
-        <li>Hanya <b>Admin</b> atau <b>Admin Koperasi</b> yang dapat menyimpan Jalur Pembayaran dan tab BRIVA &amp; Koperasi. Tab Tarif, Pembebasan, Limit, dan Kop hanya dapat diubah <b>Admin</b> atau <b>Bendahara</b> (dijaga di server).</li>
+        <li>Hanya <b>Admin</b> atau <b>Admin Koperasi</b> yang dapat menyimpan Jalur Pembayaran dan tab BRIVA &amp; Koperasi. Tab Tarif, Pembebasan, Limit, dan Kop dapat diubah <b>Admin</b>, <b>Bendahara</b>, atau <b>Admin Koperasi</b> (dijaga di server).</li>
         <li>Mode Transfer/Keduanya tidak bisa disimpan sebelum ada <b>minimal satu rekening aktif</b>; rekening terakhir tidak bisa dinonaktifkan selama transfer aktif.</li>
         <li>Mengubah biaya admin membuat <b>versi aturan baru</b> (berlaku sejak disimpan); order lama tetap memakai biaya yang tersalin saat order dibuat.</li>
         <li>Mengubah rekening tidak mengubah pembayaran yang sudah dibuat.</li>
@@ -764,7 +764,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   </div>
   <ul class="tight">
     <li>Metode di layar: <b>Transfer Bank</b> (manual, wajib nomor referensi + bukti + rekening dari master, hanya Admin/Bendahara) dan <b>Tunai</b> (wajib nama penerima).</li>
-    <li><b>Petugas Koperasi</b> hanya bisa mencatat <b>Tunai</b> (tombol Transfer Bank nonaktif). <b>Admin Koperasi</b> tidak boleh mencatat penyaluran, tetapi boleh mengelola/impor rekening penerima. Pimpinan hanya melihat.</li>
+    <li><b>Petugas Koperasi</b> hanya bisa mencatat <b>Tunai</b> (tombol Transfer Bank nonaktif). <b>Admin Koperasi</b> setara Bendahara (Transfer Bank &amp; Tunai) dan boleh mengelola/impor rekening penerima. Pimpinan hanya melihat.</li>
     <li>Rekening penerima disalin (snapshot) ke penyaluran; edit master tidak mengubah riwayat. Rekening bisa diimpor dari template.</li>
     <li>Database menolak penyaluran yang melebihi dana teralokasi (anti-dobel).</li>
     <li><b>Tidak ikut disalurkan:</b> Uang Jajan (titipan) dan pendapatan Koperasi (biaya admin + kode unik).</li>
@@ -923,15 +923,15 @@ drawFlow('m0');
 /* ---------- 2. Roles ---------- */
 const ROLES=['Admin','Bendahara','Admin Koperasi','Petugas Koperasi','Pimpinan'];
 const MENU=[
- ['Dashboard Keuangan','●','●','○','○','◐'],
- ['Status Pembayaran (+ Catat Pembayaran Tunai)','●','●','○','○','◐'],
+ ['Dashboard Keuangan','●','●','●','○','◐'],
+ ['Status Pembayaran (+ Catat Pembayaran Tunai)','●','●','●','○','◐'],
  ['Verifikasi Transfer','● semua asrama','● semua asrama','● semua asrama','● asrama tugasnya','○ baca via URL'],
- ['Penyaluran Dana','● transfer & tunai','● transfer & tunai','◐ + kelola rekening penerima*','● tunai saja*','◐'],
- ['Rekonsiliasi','●','●','○','○','◐'],
+ ['Penyaluran Dana','● transfer & tunai','● transfer & tunai','● transfer & tunai + kelola rekening penerima','● tunai saja*','◐'],
+ ['Rekonsiliasi','●','●','●','○','◐'],
  ['Uang Jajan Santri','●','●','●','●','◐'],
- ['Riwayat Transaksi','●','●','○','○','◐'],
- ['Laporan & Ekspor','●','●','◐*','○','◐'],
- ['Pengaturan Keuangan','● semua tab','● Tarif, Pembebasan, Limit, Kop · Jalur & BRIVA lihat','● Jalur & BRIVA-Koperasi* · tab lain lihat','○','◐'],
+ ['Riwayat Transaksi','●','●','●','○','◐'],
+ ['Laporan & Ekspor','●','●','●','○','◐'],
+ ['Pengaturan Keuangan','● semua tab','● Tarif, Pembebasan, Limit, Kop · Jalur & BRIVA lihat','● semua tab','○','◐'],
  ['Loket Kasir (sesi kas, bayar/setor tunai, Kas Bank)','●','●','●','●','○'],
  ['Pencairan Uang Jajan (kolektif)','●','●','●','●','○'],
  ['Kas Bank (mutasi rekening ↔ laci)','● semua petugas','● semua petugas','● semua petugas','● miliknya sendiri','◐ semua'],
@@ -1296,8 +1296,7 @@ function drawDs(){
 $('dsGo').onclick=()=>{
   const out=$('dsMsg');const p=POS[+$('dsSel').value],role=$('dsRole').value,m=document.querySelector('input[name=dsM]:checked').value,amt=int($('dsAmt').value),ref=$('dsRef').value.trim();
   if(role==='pimpinan')return msg(out,'Akses ditolak: Pimpinan dan akun peninjau hanya memiliki hak baca (view-only) dan dilarang mencatat penyaluran dana.','bad');
-  if(role==='admin_koperasi')return msg(out,'Akses ditolak: Role admin_koperasi tidak memiliki hak untuk mengajukan atau mencatat penyaluran dana. (Admin Koperasi boleh mengelola rekening penerima.)','bad');
-  if(m==='TRANSFER'&&role==='petugas_koperasi')return msg(out,'Tombol Transfer Bank nonaktif untuk Petugas Koperasi — penyaluran Transfer Bank hanya Admin atau Bendahara. Pilih Tunai.','bad');
+  if(m==='TRANSFER'&&role==='petugas_koperasi')return msg(out,'Tombol Transfer Bank nonaktif untuk Petugas Koperasi — penyaluran Transfer Bank hanya Admin, Bendahara, atau Admin Koperasi. Pilih Tunai.','bad');
   if(!(amt>0)||amt>p.in-p.out)return msg(out,'Nominal penyaluran tidak valid atau melebihi dana siap salur.','bad');
   if(m==='CASH'&&!ref)return msg(out,'Nama penerima kas wajib diisi.','bad');
   if(m==='TRANSFER'&&(!ref||!$('dsProof').checked))return msg(out,'Referensi dan bukti transfer wajib diisi.','bad');

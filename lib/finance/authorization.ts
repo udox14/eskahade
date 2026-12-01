@@ -6,7 +6,7 @@ export async function authorizeFinanceFeature(path: string, mutate = false) {
   const session = await getSession()
   if (!session) throw new Error('UNAUTHORIZED: Silakan masuk kembali.')
   const roles = getEffectiveRoles(session)
-  const privileged = roles.some(role => ['admin','bendahara','pimpinan'].includes(role))
+  const privileged = roles.some(role => ['admin','bendahara','admin_koperasi','pimpinan'].includes(role))
   if (!privileged && !await canAccessFeatureForSession(session, path)) throw new Error('FORBIDDEN: Tidak memiliki akses fitur keuangan.')
   if (mutate && (roles.includes('pimpinan') || !hasFinanceMutateRole(roles,isDemoSandboxRequest(session)))) throw new Error('FORBIDDEN: Akun hanya memiliki hak baca.')
   return {session,roles}

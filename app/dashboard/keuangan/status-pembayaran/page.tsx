@@ -25,7 +25,7 @@ export default async function StatusPembayaranPage({
   try {
     await guardPage('/dashboard/keuangan/status-pembayaran')
   } catch {
-    await guardRole(['admin', 'bendahara', 'pimpinan'])
+    await guardRole(['admin', 'bendahara', 'admin_koperasi', 'pimpinan'])
   }
 
   const resolvedSearchParams = searchParams ? await searchParams : undefined
