@@ -22,6 +22,8 @@ import { getGlobalDailyLimit } from '@/lib/finance/wallet'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
 import { getFundScope, koperasiVisiblePaymentSql } from '@/lib/finance/fund-management'
 import { pushWibDateRange, pushWibPeriod } from '@/lib/finance/wib-date-sql'
+import { dueBillingSql } from '@/lib/finance/billing-periods'
+import { collectibleBillingSql } from '@/lib/finance/billing-legacy'
 import type { FinanceDistributionMethod, FinanceDistributionStatus } from '@/lib/finance/distribution-types'
 
 // ── TYPES & INTERFACES ────────────────────────────────────────────────────────
@@ -964,6 +966,10 @@ export async function getArrearsReport(
     "fo.status != 'EXEMPTED'",
     `${remainingExpr} > 0`,
     nonBillableSantriSqlPredicate('s.asrama'),
+    // Tunggakan = tagihan yang sudah jatuh tempo (s.d. bulan/tahun berjalan WIB) dan memang
+    // tertagih — sama dengan Status Pembayaran & Dashboard. Tagihan bulan depan bukan tunggakan.
+    dueBillingSql('fo'),
+    collectibleBillingSql('fo'),
   ]
   const params: unknown[] = []
 

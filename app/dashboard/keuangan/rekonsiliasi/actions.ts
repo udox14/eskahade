@@ -15,6 +15,7 @@ import {
 import { canAccessFeatureForSession } from '@/lib/auth/feature'
 import { query } from '@/lib/db'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
+import { collectibleBillingSql } from '@/lib/finance/billing-legacy'
 import {
   getReconciliationOverview,
   getUnallocatedReconciliationItems,
@@ -432,6 +433,7 @@ export async function getStudentUnpaidObligations(santriId: string): Promise<
      FROM finance_obligations
      WHERE santri_id = ?
        AND status IN ('UNPAID', 'PARTIALLY_PAID')
+       AND ${collectibleBillingSql('finance_obligations')}
      ORDER BY period ASC, item_type ASC`,
     [santriId]
   )

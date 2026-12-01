@@ -2,7 +2,8 @@
 // Modul Rekonsiliasi Finansial & Resolusi Transaksi Unmatched/Unallocated (Fase 8)
 // Sesuai PRD Bab 32 & Aturan Non-Menebak Alokasi
 
-import { query, queryOne, batch, generateId, now } from '@/lib/db'
+import { query, queryOne, execute, batch, generateId, now } from '@/lib/db'
+import { assertBillingCollectible } from '@/lib/finance/billing-legacy'
 import { computeObligationStatus } from '@/lib/finance/types'
 import { recordWalletMutation } from '@/lib/finance/wallet'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
@@ -343,6 +344,12 @@ export async function resolveUnallocatedManualAllocation(
       if (!obligation) {
         throw new Error(`Kewajiban dengan ID "${allocInput.obligationId}" tidak ditemukan.`)
       }
+      // Sama dengan jalur bayar lain: tolak tagihan yang dibebaskan/ditiadakan di modul lama atau
+      // yang masih punya bukti bayar modul lama belum cocok (cegah bayar ganda).
+      if (obligation.santri_id !== targetSantriId) {
+        throw new Error('Tagihan yang dipilih bukan milik santri tujuan alokasi.')
+      }
+      await assertBillingCollectible({ query, queryOne, execute }, obligation.id)
 
       const effectiveExpected = Math.max(0, obligation.amount_expected - obligation.amount_exempted)
       const remainingQuota = Math.max(0, effectiveExpected - obligation.amount_paid)

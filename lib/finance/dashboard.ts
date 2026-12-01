@@ -10,6 +10,7 @@
 
 import { query, queryOne } from '@/lib/db'
 import { getFundScope, koperasiVisiblePaymentSql } from '@/lib/finance/fund-management'
+import { collectibleBillingSql } from '@/lib/finance/billing-legacy'
 import { wibDateSql, wibMonthSql, wibToday } from '@/lib/finance/wib-date-sql'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { nonBillableSantriSqlPredicate, nonBillableItemSqlPredicate } from '@/lib/finance/non-billable-santri'
@@ -293,7 +294,9 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
        WHERE o.status IN ('UNPAID', 'PARTIALLY_PAID')
          AND (o.period <= ? OR o.period = 'LIFETIME')
          AND ${nonBillableSantriSqlPredicate('s.asrama')}
-         AND ${nonBillableItemSqlPredicate('s.asrama', 's.kategori_santri', 'o.item_type')}`,
+         AND ${nonBillableItemSqlPredicate('s.asrama', 's.kategori_santri', 'o.item_type')}
+         -- Tanpa SPP yang dibebaskan/ditiadakan di modul lama (sama dengan Status Pembayaran).
+         AND ${collectibleBillingSql('o')}`,
       [period]
     ),
 
@@ -479,8 +482,7 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
   channelComposition: ChannelComposition
   itemComposition: ItemComposition[]
 }> {
-  const currentMonth = new Date().toISOString().slice(0, 7)
-  const period = periodInput || currentMonth
+  const period = periodInput || wibToday().month
   const [periodStart, periodEnd] = monthBounds(period)
 
   // 1. Tren Bulanan (6 bulan berakhir pada periode yang dipilih)
@@ -842,7 +844,7 @@ export async function getRecentTransactions(limit = 8): Promise<RecentTransactio
  */
 export async function getFinanceDashboardFullData(periodInput?: string): Promise<FinanceDashboardData> {
   const periodList = generateDashboardPeriodList()
-  const currentPeriod = periodInput || (periodList[1]?.value || new Date().toISOString().slice(0, 7))
+  const currentPeriod = periodInput || (periodList[1]?.value || wibToday().month)
 
   const [kpi, charts, recentTransactions] = await Promise.all([
     getExecutiveFinanceKpi(currentPeriod),

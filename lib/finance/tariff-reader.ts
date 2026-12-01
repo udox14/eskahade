@@ -1,4 +1,5 @@
 import type { BillingStore } from './billing-store'
+import { billingClock } from './billing-periods'
 import type { FinanceItemType, FinanceTariff, FinanceTariffOverride } from './types'
 export function createTariffReader({ queryOne }: BillingStore, strict = false) {
   async function getActiveTariff(
@@ -30,7 +31,7 @@ export function createTariffReader({ queryOne }: BillingStore, strict = false) {
 
     // 2. FALLBACK: Cari tarif dasar/normal pada finance_tariffs
     if (dateOrPeriod === 'LIFETIME') {
-      const today = new Date().toISOString().split('T')[0]
+      const today = billingClock().date // tanggal WIB, bukan UTC
       dateLower = today
       dateUpper = today
     } else if (/^\d{4}-\d{2}$/.test(dateOrPeriod)) {
