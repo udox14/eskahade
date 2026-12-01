@@ -19,7 +19,7 @@ export default async function PortalNotifikasiPage() {
   ])
 
   return (
-    <div className="px-5 pt-5 pb-32 space-y-4">
+    <div className="px-5 pt-5 pb-32 space-y-4 lg:mx-auto lg:max-w-3xl lg:px-10 lg:pt-10 lg:pb-16">
       <div>
         <h1 className="text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-100">Notifikasi</h1>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Kabar pembayaran, tagihan, dan uang jajan {session.nama}.</p>

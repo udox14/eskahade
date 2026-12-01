@@ -892,7 +892,7 @@ export function TagihanClient({ billingData: initialBillingData }: TagihanClient
 
       {/* 7. Ringkasan pilihan sebelum langkah review */}
       {barMounted && (
-        <div className={`fixed bottom-[calc(64px+var(--sab))] left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-3 pb-2 ${isSelectionActive ? 'animate-in slide-in-from-bottom-2 fade-in duration-200' : 'portal-sheet-out pointer-events-none'}`}>
+        <div className={`fixed bottom-[calc(64px+var(--sab))] left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-3 pb-2 lg:bottom-4 lg:left-[calc(50%+8rem)] lg:max-w-xl ${isSelectionActive ? 'animate-in slide-in-from-bottom-2 fade-in duration-200' : 'portal-sheet-out pointer-events-none'}`}>
           <div className="rounded-[22px] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-[0_8px_32px_rgba(0,0,0,0.14)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.4)] space-y-2.5">
             <div className="flex items-center justify-between gap-3 text-xs text-slate-700 dark:text-slate-300">
               <span>{lastSelectionRef.current.count} item dipilih</span>

@@ -139,7 +139,7 @@ export function BerandaWalletCard({
   return (
     <>
       {/* 1. HERO UTAMA: SALDO UANG JAJAN SANTRI */}
-      <div className="portal-rise portal-rise-1 rounded-[22px] bg-gradient-to-br from-[#065f46] to-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] relative overflow-hidden">
+      <div className="portal-rise portal-rise-1 lg:order-3 rounded-[22px] bg-gradient-to-br from-[#065f46] to-[#064e3b] text-white shadow-[0_8px_24px_rgba(6,78,59,0.16)] relative overflow-hidden">
         <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full bg-white/5" />
         <div aria-hidden className="pointer-events-none absolute -right-2 top-14 h-20 w-20 rounded-full bg-white/[0.04]" />
 

@@ -1,6 +1,6 @@
 export default function PortalLoading() {
   return (
-    <div className="animate-pulse px-5 space-y-6 pt-5 pb-12">
+    <div className="animate-pulse px-5 space-y-6 pt-5 pb-12 lg:px-10 lg:pt-8">
       {/* Greeting skeleton */}
       <div className="flex items-center justify-between pb-1">
         <div className="space-y-1.5 flex-1 pr-3">

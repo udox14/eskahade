@@ -89,9 +89,9 @@ export default async function PortalBerandaPage() {
   const greeting = getGreeting()
 
   return (
-    <div className="px-5 space-y-4 pb-20 pt-1">
+    <div className="px-5 space-y-4 pb-20 pt-1 lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 lg:px-10 lg:pt-6 lg:pb-16">
       {/* 1. TOP AREA: COMPACT GREETING & IDENTITAS SANTRI */}
-      <div className="portal-rise flex items-center justify-between pt-5 pb-1">
+      <div className="portal-rise flex items-center justify-between pt-5 pb-1 lg:col-span-2">
         <div className="min-w-0 flex-1 pr-3">
           <p className="text-xs font-semibold text-emerald-800 dark:text-emerald-400 tracking-tight">
             {greeting}
@@ -122,7 +122,7 @@ export default async function PortalBerandaPage() {
         </div>
       </div>
 
-      <PushPromptBanner audience="portal" ownerKey={session.santri_id} />
+      <div className="lg:col-span-2 empty:hidden"><PushPromptBanner audience="portal" ownerKey={session.santri_id} /></div>
 
       {/* 2. HERO UTAMA: SALDO UANG JAJAN SANTRI (Khusus santri bermukim/billable) */}
       {!isNonBillable && (
@@ -144,7 +144,7 @@ export default async function PortalBerandaPage() {
       )}
 
       {/* 3. TOMBOL SHORTCUT DI BAWAH HERO */}
-      <div>
+      <div className="lg:order-5 lg:col-span-2">
         <div className={`grid gap-2.5 ${isNonBillable ? 'grid-cols-2' : 'grid-cols-4'}`}>
           {[
             { href: '/portal-ortu/absensi', label: 'Presensi', Icon: CalendarCheck,
@@ -191,7 +191,7 @@ export default async function PortalBerandaPage() {
           </p>
         </div>
       ) : (
-      <div className="portal-rise portal-rise-2 space-y-2 pt-1">
+      <div className="portal-rise portal-rise-2 space-y-2 pt-1 lg:order-4">
         <div className="flex items-center justify-between pb-0.5">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Tagihan pesantren
@@ -344,7 +344,7 @@ export default async function PortalBerandaPage() {
       )}
 
       {/* 5. KONDISI ANAK */}
-      <div className="portal-rise portal-rise-3 space-y-2 pt-1">
+      <div className="portal-rise portal-rise-3 space-y-2 pt-1 lg:order-6 lg:col-span-2">
         <div className="flex items-center justify-between pb-0.5">
           <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
             Kondisi anak

@@ -21,7 +21,7 @@ export default async function PelanggaranPage({searchParams}:{searchParams:Promi
   const [daftar,disiplin]=await Promise.all([getPelanggaranAnak(session.santri_id,page),getTotalPelanggaranAnak(session.santri_id)])
 
   return (
-    <div className="px-5 pt-5 pb-32 space-y-5">
+    <div className="px-5 pt-5 pb-32 space-y-5 lg:mx-auto lg:max-w-3xl lg:px-10 lg:pt-10 lg:pb-16">
       <div>
         <Link
           href="/portal-ortu/aktivitas"

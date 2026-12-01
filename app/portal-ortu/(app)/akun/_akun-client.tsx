@@ -133,11 +133,11 @@ export function AkunClient({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:gap-y-6 lg:space-y-0">
       {/* =============================================================== */}
       {/* 1. HERO PROFILE: SOFT CARD DENGAN FOTO 3:4 & 3 KOLOM HALUS     */}
       {/* =============================================================== */}
-      <section className="portal-rise rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xs flex flex-col items-center text-center transition-all duration-300">
+      <section className="portal-rise lg:row-span-4 lg:sticky lg:top-8 rounded-3xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 shadow-2xs flex flex-col items-center text-center transition-all duration-300">
         {/* Foto 3:4 Besar di Tengah (Klik untuk Fullscreen Lightbox) */}
         <button
           type="button"
@@ -199,7 +199,7 @@ export function AkunClient({
 
       {/* Peringatan Wajib Ganti Password jika masih default */}
       {mustChangePassword && (
-        <div className="flex items-start gap-2.5 rounded-2xl bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 border border-amber-500/20">
+        <div className="lg:col-start-2 flex items-start gap-2.5 rounded-2xl bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200 border border-amber-500/20">
           <ShieldAlert className="mt-0.5 w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
           <p className="leading-relaxed">
             <span className="font-bold">Keamanan akun:</span> Silakan ganti password default Anda untuk melindungi akses portal orang tua.

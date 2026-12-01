@@ -43,7 +43,7 @@ export default async function AbsensiPage({
   const persen = rekap.totalSesi > 0 ? Math.round((rekap.hadir / rekap.totalSesi) * 100) : 0
 
   return (
-    <div className="px-5 pt-5 pb-32 space-y-5">
+    <div className="px-5 pt-5 pb-32 space-y-5 lg:mx-auto lg:max-w-3xl lg:px-10 lg:pt-10 lg:pb-16">
       <div>
         <Link
           href="/portal-ortu/aktivitas"

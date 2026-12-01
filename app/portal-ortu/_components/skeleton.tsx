@@ -19,7 +19,7 @@ export function SkPage({
   children: React.ReactNode
 }) {
   return (
-    <div className={`px-5 pt-5 pb-32 ${gap}`} role="status" aria-busy="true" aria-label={`Memuat ${title}`}>
+    <div className={`px-5 pt-5 pb-32 ${gap} lg:mx-auto lg:max-w-3xl lg:px-10 lg:pt-10`} role="status" aria-busy="true" aria-label={`Memuat ${title}`}>
       <h1 className="text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-100">{title}</h1>
       <div className={`animate-pulse motion-reduce:animate-none ${gap}`}>{children}</div>
     </div>

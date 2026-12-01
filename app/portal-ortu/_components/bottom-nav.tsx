@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { CalendarCheck, ClockCounterClockwise, CreditCard, House, User } from '@phosphor-icons/react'
+import { Bell, CalendarCheck, ClockCounterClockwise, CreditCard, House, User } from '@phosphor-icons/react'
 
 const TABS = [
   { href: '/portal-ortu/beranda', label: 'Beranda', icon: House, matchPaths: ['/portal-ortu/beranda'] },
@@ -30,7 +30,7 @@ export function BottomNav() {
   const activeIndex = tappedIndex ?? routeIndex
 
   return (
-    <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] pb-[max(var(--sab),0.5rem)] pt-1">
+    <nav className="lg:hidden fixed bottom-0 left-1/2 -translate-x-1/2 z-40 w-full max-w-md bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/70 dark:border-slate-800 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] pb-[max(var(--sab),0.5rem)] pt-1">
       <div className="relative grid grid-cols-5 px-1.5">
         {/* Pil sorotan tunggal yang meluncur antar tab */}
         {activeIndex >= 0 && (
@@ -82,5 +82,45 @@ export function BottomNav() {
         })}
       </div>
     </nav>
+  )
+}
+
+/** Navigasi samping untuk layar lebar (desktop). Di HP tidak tampil sama sekali. */
+export function PortalSidebar() {
+  const pathname = usePathname()
+  const items = [...TABS, { href: '/portal-ortu/notifikasi', label: 'Notifikasi', icon: Bell, matchPaths: ['/portal-ortu/notifikasi'] }]
+
+  return (
+    <aside
+      aria-label="Navigasi portal"
+      className="hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col border-r border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-6"
+    >
+      <div className="px-3 pb-6">
+        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Portal Wali Santri</p>
+        <p className="mt-1 text-lg font-black tracking-tight text-slate-950 dark:text-slate-100">ESKAHADE</p>
+      </div>
+      <nav className="flex flex-col gap-1">
+        {items.map(tab => {
+          const active = tab.matchPaths.some(p => pathname === p || pathname.startsWith(p + '/'))
+          const Icon = tab.icon
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              prefetch={true}
+              aria-current={active ? 'page' : undefined}
+              className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-[background-color,color,transform] duration-200 active:scale-[0.98] motion-reduce:transition-none ${
+                active
+                  ? 'bg-emerald-100/90 dark:bg-emerald-950/70 font-bold text-emerald-900 dark:text-emerald-300'
+                  : 'font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              <Icon className="h-5 w-5 shrink-0" weight={active ? 'fill' : 'regular'} />
+              {tab.label}
+            </Link>
+          )
+        })}
+      </nav>
+    </aside>
   )
 }

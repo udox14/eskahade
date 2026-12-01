@@ -28,7 +28,7 @@ export default async function AkunPage() {
   ])
 
   return (
-    <div className="px-5 pt-5 pb-32 space-y-5">
+    <div className="px-5 pt-5 pb-32 space-y-5 lg:px-10 lg:pt-10 lg:pb-16">
       <div>
         <h1 className="text-4xl font-bold tracking-tight text-slate-950 dark:text-slate-100">Akun</h1>
       </div>
