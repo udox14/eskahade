@@ -33,6 +33,31 @@ export async function getKoperasiEffectiveTimestamp(): Promise<string | null> {
     return val ? val : null
 }
 
+export type FundView = 'ALL' | 'KOPERASI' | 'PRE_KOPERASI'
+
+export interface FundScope {
+  /** true bila titik cutover sudah diset DAN sudah lewat. */
+  cutoverActive: boolean
+  effectiveAt: string | null
+}
+
+/**
+ * Pra-Koperasi = uang yang diterima & dipegang Bendahara Pesantren (modul lama / sebelum cutover).
+ * Setelah cutover, layar operasional Koperasi menampilkan dana Koperasi saja secara default
+ * supaya petugas tidak mengira uang itu ada di kas mereka atau bisa disalurkan.
+ */
+export async function getFundScope(at = new Date()): Promise<FundScope> {
+  const effectiveAt = await getKoperasiEffectiveTimestamp()
+  if (!effectiveAt) return { cutoverActive: false, effectiveAt: null }
+  return { cutoverActive: Date.parse(effectiveAt) <= at.getTime(), effectiveAt }
+}
+
+/** Sebelum cutover: default semua. Setelah cutover: default Koperasi; Pra-Koperasi hanya bila diminta. */
+export function resolveFundView(requested: FundView | undefined | null, scope: FundScope): FundView {
+  if (requested === 'KOPERASI' || requested === 'PRE_KOPERASI' || requested === 'ALL') return requested
+  return scope.cutoverActive ? 'KOPERASI' : 'ALL'
+}
+
 /**
  * Mengatur atau memperbarui tanggal efektif pengalihan ke Koperasi.
  * Transaksi historis sebelum tanggal ini TETAP 'PRE_KOPERASI' (immutable).
@@ -81,10 +106,25 @@ export async function resolveFundManagement(
     return 'PRE_KOPERASI'
   }
 
-  // Format perbandingan ISO string (Asia/Jakarta / YYYY-MM-DD...)
-  if (paidAt >= effectiveAt) {
-    return 'KOPERASI'
-  }
+  return isAtOrAfterKoperasiCutover(paidAt, effectiveAt) ? 'KOPERASI' : 'PRE_KOPERASI'
+}
 
-  return 'PRE_KOPERASI'
+/**
+ * Bandingkan sebagai instant waktu, bukan teks: paid_at disimpan UTC ('...Z'),
+ * sedangkan titik cutover disimpan dengan offset WIB ('+07:00'). Perbandingan
+ * string menggeser cutover 7 jam dan melabeli pembayaran Koperasi sebagai Pra-Koperasi.
+ * Timestamp tanpa zona ('YYYY-MM-DD HH:MM:SS') dianggap UTC, sesuai now() di lib/db.
+ */
+export function isAtOrAfterKoperasiCutover(paidAt: string, effectiveAt: string): boolean {
+  const toInstant = (value: string) => {
+    const v = value.trim()
+    const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(v)
+    const iso = v.length === 10 ? `${v}T00:00:00Z` : hasZone ? v.replace(' ', 'T') : `${v.replace(' ', 'T')}Z`
+    return Date.parse(iso)
+  }
+  const paid = toInstant(paidAt)
+  const effective = toInstant(effectiveAt)
+  if (!Number.isFinite(effective)) throw new Error('Konfigurasi tanggal Koperasi tidak valid.')
+  if (!Number.isFinite(paid)) throw new Error('Waktu pembayaran tidak valid untuk klasifikasi Koperasi.')
+  return paid >= effective
 }

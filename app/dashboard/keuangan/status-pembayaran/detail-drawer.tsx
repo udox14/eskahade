@@ -14,6 +14,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { SantriPhotoAvatar } from '@/components/ui/santri-photo-avatar'
+import { PraKoperasiBadge } from '@/components/finance/fund-scope-notice'
 import {
   getStudentPaymentDetail,
   type StudentPaymentDetailResponse,
@@ -621,6 +622,9 @@ export function StatusPembayaranDetailDrawer({
                                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
                                     {pay.channel} ({pay.method})
                                   </span>
+                                  {detail?.koperasiCutoverActive && pay.fundManagement === 'PRE_KOPERASI' && (
+                                    <PraKoperasiBadge />
+                                  )}
                                 </div>
                                 <p className="text-xs text-slate-400">
                                   {formatDateDisplay(pay.paidAt)}

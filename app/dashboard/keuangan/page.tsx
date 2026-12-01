@@ -1,4 +1,5 @@
 import { guardPage, guardRole } from '@/lib/auth/guard'
+import KoperasiCutoverPendingBanner from '@/components/finance/koperasi-cutover-pending-banner'
 import { getDashboardData } from './actions'
 import DashboardKeuanganContent from './_page-content'
 
@@ -16,10 +17,13 @@ export default async function DashboardKeuanganPage() {
   const initialResponse = await getDashboardData()
 
   return (
-    <DashboardKeuanganContent
-      initialData={initialResponse.data}
-      userPermissions={initialResponse.userPermissions}
-      initialCashSession={initialResponse.activeCashSession}
-    />
+    <div className="space-y-4">
+      <KoperasiCutoverPendingBanner />
+      <DashboardKeuanganContent
+        initialData={initialResponse.data}
+        userPermissions={initialResponse.userPermissions}
+        initialCashSession={initialResponse.activeCashSession}
+      />
+    </div>
   )
 }

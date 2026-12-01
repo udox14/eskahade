@@ -20,6 +20,8 @@ import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { DEFAULT_FINANCE_PAGE_SIZE } from '@/lib/finance/constants'
 import { getGlobalDailyLimit } from '@/lib/finance/wallet'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
+import { getFundScope, resolveFundView, type FundView } from '@/lib/finance/fund-management'
+import { pushWibDateRange, pushWibPeriod } from '@/lib/finance/wib-date-sql'
 import type { FinanceDistributionMethod, FinanceDistributionStatus } from '@/lib/finance/distribution-types'
 
 // ── TYPES & INTERFACES ────────────────────────────────────────────────────────
@@ -48,13 +50,23 @@ export interface BaseReportFilter {
   pageSize?: number
 }
 
+export interface ReportFundInfo {
+  view: FundView
+  cutoverActive: boolean
+  cutoverEffectiveAt: string | null
+  /** Penerimaan Pra-Koperasi (dipegang Bendahara Pesantren) yang tidak ikut ditampilkan. */
+  hiddenPreKoperasiGross: number
+  hiddenPreKoperasiCount: number
+}
+
 // 1. Penerimaan Types
 export interface ReceiptsReportFilter extends BaseReportFilter {
   channel?: 'ALL' | 'BRI' | 'TRANSFER' | 'CASH'
   method?: string
   itemType?: string
   source?: 'ALL' | 'LEGACY' | 'NEW_FINANCE'
-  fundManagement?: 'ALL' | 'PRE_KOPERASI' | 'KOPERASI'
+  /** Kosong = default sesuai cutover (lihat resolveFundView). */
+  fundManagement?: FundView
 }
 
 export interface ReceiptItemRow {
@@ -94,6 +106,7 @@ export interface ReceiptsReportResponse {
     preKoperasiGross: number
     koperasiGross: number
   }
+  fund: ReportFundInfo
   pagination: {
     currentPage: number
     pageSize: number
@@ -586,18 +599,8 @@ export async function getReceiptsReport(
   ]
   const params: unknown[] = []
 
-  if (filters.startDate) {
-    conditions.push('fp.paid_at >= ?')
-    params.push(`${filters.startDate} 00:00:00`)
-  }
-  if (filters.endDate) {
-    conditions.push('fp.paid_at <= ?')
-    params.push(`${filters.endDate} 23:59:59`)
-  }
-  if (filters.period) {
-    conditions.push('fp.paid_at LIKE ?')
-    params.push(`${filters.period}%`)
-  }
+  pushWibDateRange(conditions, params, 'fp.paid_at', filters.startDate, filters.endDate)
+  pushWibPeriod(conditions, params, 'fp.paid_at', filters.period)
   if (filters.channel && filters.channel !== 'ALL') {
     conditions.push('fp.channel = ?')
     params.push(filters.channel)
@@ -609,10 +612,6 @@ export async function getReceiptsReport(
   if (filters.source && filters.source !== 'ALL') {
     conditions.push('fp.source = ?')
     params.push(filters.source)
-  }
-  if (filters.fundManagement && filters.fundManagement !== 'ALL') {
-    conditions.push('fp.fund_management = ?')
-    params.push(filters.fundManagement)
   }
   if (filters.asrama && filters.asrama !== 'ALL') {
     conditions.push('s.asrama = ?')
@@ -646,7 +645,31 @@ export async function getReceiptsReport(
     params.push(term, term, term, term, term, term)
   }
 
+  // Pemisahan dana: setelah cutover default hanya Koperasi (lihat resolveFundView).
+  const fundScope = await getFundScope()
+  const fundView = resolveFundView(filters.fundManagement, fundScope)
+  const nonFundWhereSql = conditions.join(' AND ')
+  const nonFundParams = [...params]
+  if (fundView !== 'ALL') {
+    conditions.push('fp.fund_management = ?')
+    params.push(fundView)
+  }
+
   const whereSql = conditions.join(' AND ')
+
+  // Penerimaan Pra-Koperasi yang disembunyikan dari tampilan Koperasi, untuk catatan di layar.
+  const hiddenPrePromise = fundView === 'KOPERASI'
+    ? queryOne<{ total: number; n: number }>(
+        `SELECT COALESCE(SUM(fp.gross_amount), 0) AS total, COUNT(*) AS n
+         FROM finance_payments fp
+         LEFT JOIN finance_payment_orders fpo ON fpo.id = fp.order_id
+         JOIN santri s ON s.id = fp.santri_id
+         LEFT JOIN riwayat_pendidikan rp ON rp.santri_id = s.id AND rp.status_riwayat = 'aktif'
+         LEFT JOIN kelas k ON k.id = rp.kelas_id
+         WHERE ${nonFundWhereSql} AND fp.fund_management = 'PRE_KOPERASI'`,
+        nonFundParams
+      )
+    : Promise.resolve(null)
 
   // Total KPI Calculation & Fetch Page Items (Paralel)
   const kpiPromise = queryOne<{
@@ -740,7 +763,7 @@ export async function getReceiptsReport(
     [...params, pageSize, offset]
   )
 
-  const [kpiRow, rows] = await Promise.all([kpiPromise, rowsPromise])
+  const [kpiRow, rows, hiddenPre] = await Promise.all([kpiPromise, rowsPromise, hiddenPrePromise])
 
   const items: ReceiptItemRow[] = rows.map((r) => ({
     id: r.id,
@@ -781,6 +804,13 @@ export async function getReceiptsReport(
       preKoperasiGross: kpiRow?.pre_koperasi_gross || 0,
       koperasiGross: kpiRow?.koperasi_gross || 0,
     },
+    fund: {
+      view: fundView,
+      cutoverActive: fundScope.cutoverActive,
+      cutoverEffectiveAt: fundScope.effectiveAt,
+      hiddenPreKoperasiGross: hiddenPre?.total || 0,
+      hiddenPreKoperasiCount: hiddenPre?.n || 0,
+    },
     pagination: {
       currentPage: page,
       pageSize,
@@ -804,14 +834,7 @@ export async function getDistributionsReport(
   const params: unknown[] = []
   const reportDateExpr = 'COALESCE(fd.transferred_at, fd.submitted_at, fd.created_at)'
 
-  if (filters.startDate) {
-    conditions.push(`datetime(${reportDateExpr}) >= datetime(?)`)
-    params.push(`${filters.startDate} 00:00:00`)
-  }
-  if (filters.endDate) {
-    conditions.push(`datetime(${reportDateExpr}) < datetime(?, '+1 day')`)
-    params.push(filters.endDate)
-  }
+  pushWibDateRange(conditions, params, reportDateExpr, filters.startDate, filters.endDate)
   if (filters.recipientType && filters.recipientType !== 'ALL') {
     conditions.push('(fd.recipient_type = ? OR (? = "BENDAHARA_PESANTREN" AND fd.recipient_type = "BENDAHARA"))')
     params.push(filters.recipientType, filters.recipientType)
@@ -1776,14 +1799,7 @@ export async function getWalletReport(
     ]
     const params: unknown[] = []
 
-    if (filters.startDate) {
-      conditions.push('fwl.created_at >= ?')
-      params.push(`${filters.startDate} 00:00:00`)
-    }
-    if (filters.endDate) {
-      conditions.push('fwl.created_at <= ?')
-      params.push(`${filters.endDate} 23:59:59`)
-    }
+    pushWibDateRange(conditions, params, 'fwl.created_at', filters.startDate, filters.endDate)
     if (filters.movementType && filters.movementType !== 'ALL') {
       conditions.push('fwl.movement_type = ?')
       params.push(filters.movementType)
@@ -1986,14 +2002,7 @@ export async function getCashSessionsReport(
   const conditions: string[] = ['1 = 1']
   const params: unknown[] = []
 
-  if (filters.startDate) {
-    conditions.push('fcs.opened_at >= ?')
-    params.push(`${filters.startDate} 00:00:00`)
-  }
-  if (filters.endDate) {
-    conditions.push('fcs.opened_at <= ?')
-    params.push(`${filters.endDate} 23:59:59`)
-  }
+  pushWibDateRange(conditions, params, 'fcs.opened_at', filters.startDate, filters.endDate)
   if (filters.operatorId && filters.operatorId !== 'ALL') {
     conditions.push('fcs.operator_id = ?')
     params.push(filters.operatorId)
@@ -2529,14 +2538,7 @@ export async function getReconciliationsReport(
   const conditions: string[] = ['1 = 1']
   const params: unknown[] = []
 
-  if (filters.startDate) {
-    conditions.push('fri.created_at >= ?')
-    params.push(`${filters.startDate} 00:00:00`)
-  }
-  if (filters.endDate) {
-    conditions.push('fri.created_at <= ?')
-    params.push(`${filters.endDate} 23:59:59`)
-  }
+  pushWibDateRange(conditions, params, 'fri.created_at', filters.startDate, filters.endDate)
   if (filters.matchStatus && filters.matchStatus !== 'ALL') {
     conditions.push('fri.match_status = ?')
     params.push(filters.matchStatus)

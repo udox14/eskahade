@@ -6,6 +6,7 @@ import { query, queryOne, batch, generateId, now } from '@/lib/db'
 import { computeObligationStatus } from '@/lib/finance/types'
 import { recordWalletMutation } from '@/lib/finance/wallet'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
+import { pushWibPeriod, wibPeriodClause } from '@/lib/finance/wib-date-sql'
 import type {
   ReconciliationKpiOverview,
   UnallocatedReconciliationRow,
@@ -20,7 +21,8 @@ import type {
 export async function getReconciliationOverview(
   period?: string
 ): Promise<ReconciliationKpiOverview> {
-  const periodPrefix = period ? `${period}%` : '%'
+  // Periode = bulan WIB (lihat wib-date-sql); kosong = semua periode.
+  const pc = (col: string) => wibPeriodClause(col, period)
 
   // 1. Data Online Payment & Settlement
   const onlinePromise = queryOne<{
@@ -35,8 +37,8 @@ export async function getReconciliationOverview(
        COALESCE(SUM(CASE WHEN p.status = 'PAID' AND p.channel IN ('BRI', 'TRANSFER') AND p.correction_status != 'FULLY_CORRECTED' THEN p.net_amount ELSE 0 END), 0) AS pending_net,
        COALESCE(SUM(CASE WHEN p.status = 'PAID' AND p.channel IN ('BRI', 'TRANSFER') AND p.correction_status != 'FULLY_CORRECTED' THEN 1 ELSE 0 END), 0) AS pending_count
      FROM finance_payments p
-     WHERE p.channel IN ('BRI', 'TRANSFER') AND p.paid_at LIKE ?`,
-    [periodPrefix]
+     WHERE p.channel IN ('BRI', 'TRANSFER') AND ${pc('p.paid_at').sql}`,
+    pc('p.paid_at').params
   )
 
   // 2. Transaksi Unallocated / Ambigu
@@ -50,8 +52,8 @@ export async function getReconciliationOverview(
      FROM finance_reconciliation_items ri
      WHERE ri.resolution_action = 'NONE'
        AND ri.match_status IN ('UNALLOCATED_TRANSFER', 'AMOUNT_MISMATCH')
-       AND ri.created_at LIKE ?`,
-    [periodPrefix]
+       AND ${pc('ri.created_at').sql}`,
+    pc('ri.created_at').params
   )
 
   // 3. Selisih Kas Sesi Loket
@@ -66,8 +68,8 @@ export async function getReconciliationOverview(
      WHERE s.status = 'CLOSED'
        AND s.difference IS NOT NULL
        AND s.difference != 0
-       AND s.opened_at LIKE ?`,
-    [periodPrefix]
+       AND ${pc('s.opened_at').sql}`,
+    pc('s.opened_at').params
   )
 
   // 4. Kasus Pemulihan Dana (Recovery Cases) Pending
@@ -81,8 +83,8 @@ export async function getReconciliationOverview(
      FROM finance_corrections
      WHERE is_recovery_case = 1
        AND recovery_status = 'PENDING_RECOVERY'
-       AND created_at LIKE ?`,
-    [periodPrefix]
+       AND ${pc('created_at').sql}`,
+    pc('created_at').params
   )
 
   const [onlineRow, unallocRow, cashRow, recoveryRow] = await Promise.all([
@@ -136,10 +138,7 @@ export async function getUnallocatedReconciliationItems(filters?: {
     conditions.push(`ri.resolution_action != 'NONE'`)
   }
 
-  if (filters?.period) {
-    conditions.push(`ri.created_at LIKE ?`)
-    params.push(`${filters.period}%`)
-  }
+  pushWibPeriod(conditions, params, 'ri.created_at', filters?.period)
 
   if (filters?.search) {
     const q = `%${filters.search.trim()}%`
@@ -505,10 +504,7 @@ export async function getCashSessionReconciliationList(filters?: {
   const conditions: string[] = []
   const params: unknown[] = []
 
-  if (filters?.period) {
-    conditions.push(`s.opened_at LIKE ?`)
-    params.push(`${filters.period}%`)
-  }
+  pushWibPeriod(conditions, params, 's.opened_at', filters?.period)
 
   if (filters?.status && filters.status !== 'ALL') {
     if (filters.status === 'SEIMBANG') {
@@ -642,10 +638,7 @@ export async function getPendingRecoveryCases(filters?: {
     conditions.push("c.recovery_status = 'PENDING_RECOVERY'")
   }
 
-  if (filters?.period) {
-    conditions.push('c.created_at LIKE ?')
-    params.push(`${filters.period}%`)
-  }
+  pushWibPeriod(conditions, params, 'c.created_at', filters?.period)
 
   const rows = await query<
     FinanceCorrection & {

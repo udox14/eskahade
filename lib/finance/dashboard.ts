@@ -9,6 +9,8 @@
 // 6. Transaksi Terbaru & Tren Visual Relevan
 
 import { query, queryOne } from '@/lib/db'
+import { getFundScope } from '@/lib/finance/fund-management'
+import { wibDateSql, wibMonthSql, wibToday } from '@/lib/finance/wib-date-sql'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { nonBillableSantriSqlPredicate, nonBillableItemSqlPredicate } from '@/lib/finance/non-billable-santri'
 
@@ -152,9 +154,9 @@ export function formatPeriodLabel(period: string): string {
  */
 export function generateDashboardPeriodList(): Array<{ value: string; label: string }> {
   const periods: Array<{ value: string; label: string }> = []
-  const now = new Date()
-  const baseYear = now.getFullYear()
-  const baseMonth = now.getMonth() // 0-indexed
+  const wibMonth = wibToday().month
+  const baseYear = Number(wibMonth.slice(0, 4))
+  const baseMonth = Number(wibMonth.slice(5, 7)) - 1 // 0-indexed
 
   // Ambil dari -11 bulan lalu sampai +1 bulan depan
   for (let offset = 1; offset >= -11; offset--) {
@@ -172,8 +174,7 @@ export function generateDashboardPeriodList(): Array<{ value: string; label: str
 }
 
 /**
- * Menghasilkan batas rentang ISO [start, end) untuk satu bulan YYYY-MM
- * agar SQLite/D1 dapat memakai B-tree range seek alih-alih full scan `LIKE ?`.
+ * Batas [start, end) untuk satu bulan YYYY-MM, dibandingkan dengan tanggal WIB hasil wibDateSql().
  */
 function monthBounds(period: string): [string, string] {
   const match = /^(\d{4})-(\d{2})$/.exec(period)
@@ -186,7 +187,7 @@ function monthBounds(period: string): [string, string] {
 }
 
 /**
- * Menghasilkan batas rentang ISO [start, end) untuk satu hari YYYY-MM-DD.
+ * Batas [start, end) untuk satu hari YYYY-MM-DD (WIB), dibandingkan dengan wibDateSql().
  */
 function dayBounds(ymd: string): [string, string] {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd)
@@ -200,11 +201,14 @@ function dayBounds(ymd: string): [string, string] {
  * Memisahkan kas pesantren secara mutlak dari uang jajan (titipan santri).
  */
 export async function getExecutiveFinanceKpi(periodInput?: string): Promise<FinanceDashboardKpi> {
-  const nowIso = new Date().toISOString()
-  const currentMonth = nowIso.slice(0, 7)
-  const period = periodInput || currentMonth
+  // Bulan & hari berjalan dalam WIB; kolom waktu dinormalkan ke tanggal WIB di SQL (wib-date-sql).
+  const today = wibToday()
+  const period = periodInput || today.month
   const [periodStart, periodEnd] = monthBounds(period)
-  const [todayStart, todayEnd] = dayBounds(nowIso.slice(0, 10))
+  const [todayStart, todayEnd] = dayBounds(today.date)
+  // Aktivitas loket = tunai yang dicatat di sesi laci. Tunai modul lama (Bendahara Pesantren,
+  // jembatan legacy) tidak pernah punya sesi laci, jadi tidak terhitung sebagai aktivitas loket.
+  const loketSessionSql = ` AND p.cash_session_id IS NOT NULL`
 
   // Eksekusi seluruh KPI Kas Pesantren, Uang Jajan, Kasir, dan Mismatch secara paralel
   const [
@@ -240,7 +244,7 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
        FROM finance_payments p
        JOIN finance_allocations a ON a.payment_id = p.id
        WHERE p.fund_management = 'KOPERASI'
-         AND p.paid_at >= ? AND p.paid_at < ?
+         AND ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?
          AND p.correction_status != 'FULLY_CORRECTED'
          AND a.target_type = 'OBLIGATION'`,
       [periodStart, periodEnd]
@@ -251,7 +255,7 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
       `SELECT COALESCE(SUM(di.amount), 0) AS total_disbursed
        FROM finance_distributions d
        JOIN finance_distribution_items di ON di.distribution_id = d.id
-       WHERE d.transferred_at >= ? AND d.transferred_at < ?`,
+       WHERE ${wibDateSql('d.transferred_at')} >= ? AND ${wibDateSql('d.transferred_at')} < ?`,
       [periodStart, periodEnd]
     ),
 
@@ -315,7 +319,7 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
          COALESCE(SUM(CASE WHEN wl.direction = 'OUT' AND wl.movement_type IN ('WITHDRAWAL_LOKET', 'WITHDRAWAL_KOLEKTIF') THEN wl.amount WHEN wl.movement_type = 'WITHDRAWAL_KOLEKTIF_RETURN' THEN -wl.amount ELSE 0 END), 0) AS withdrawal_period
        FROM finance_wallet_ledger wl
        JOIN santri s ON s.id = wl.santri_id
-       WHERE wl.created_at >= ? AND wl.created_at < ?
+       WHERE ${wibDateSql('wl.created_at')} >= ? AND ${wibDateSql('wl.created_at')} < ?
          AND ${nonBillableSantriSqlPredicate('s.asrama')}`,
       [periodStart, periodEnd]
     ),
@@ -351,11 +355,11 @@ export async function getExecutiveFinanceKpi(periodInput?: string): Promise<Fina
        FROM (
          SELECT 'IN' AS direction, p.gross_amount AS amount
          FROM finance_payments p
-         WHERE p.channel = 'CASH' AND p.paid_at >= ? AND p.paid_at < ?
+         WHERE p.channel = 'CASH' AND ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?${loketSessionSql}
          UNION ALL
          SELECT wl.direction, wl.amount
          FROM finance_wallet_ledger wl
-         WHERE wl.cash_session_id IS NOT NULL AND wl.created_at >= ? AND wl.created_at < ?
+         WHERE wl.cash_session_id IS NOT NULL AND ${wibDateSql('wl.created_at')} >= ? AND ${wibDateSql('wl.created_at')} < ?
            AND (
              (wl.direction = 'IN' AND wl.movement_type = 'TOPUP_CASH'
               AND NOT EXISTS (SELECT 1 FROM finance_payments p WHERE p.id = wl.reference_id OR p.payment_number = wl.reference_id))
@@ -499,38 +503,38 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
   // Eksekusi tren 6 bulan dalam 1 range-pass per tabel + komposisi kanal & item secara paralel
   const trendPenerimaanPromise = query<{ month: string; total: number }>(
     `SELECT
-       substr(p.paid_at, 1, 7) AS month,
+       ${wibMonthSql('p.paid_at')} AS month,
        COALESCE(SUM(a.amount), 0) AS total
      FROM finance_payments p
      JOIN finance_allocations a ON a.payment_id = p.id
      WHERE p.fund_management = 'KOPERASI'
-       AND p.paid_at >= ? AND p.paid_at < ?
+       AND ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?
        AND p.correction_status != 'FULLY_CORRECTED'
        AND a.target_type = 'OBLIGATION'
-     GROUP BY substr(p.paid_at, 1, 7)`,
+     GROUP BY ${wibMonthSql('p.paid_at')}`,
     [trendStart, trendEnd]
   )
 
   const trendDisbursedPromise = query<{ month: string; total: number }>(
     `SELECT
-       substr(d.transferred_at, 1, 7) AS month,
+       ${wibMonthSql('d.transferred_at')} AS month,
        COALESCE(SUM(di.amount), 0) AS total
      FROM finance_distributions d
      JOIN finance_distribution_items di ON di.distribution_id = d.id
-     WHERE d.transferred_at >= ? AND d.transferred_at < ?
-     GROUP BY substr(d.transferred_at, 1, 7)`,
+     WHERE ${wibDateSql('d.transferred_at')} >= ? AND ${wibDateSql('d.transferred_at')} < ?
+     GROUP BY ${wibMonthSql('d.transferred_at')}`,
     [trendStart, trendEnd]
   )
 
   const trendWalletPromise = query<{ month: string; total: number }>(
     `SELECT
-       substr(created_at, 1, 7) AS month,
+       ${wibMonthSql('created_at')} AS month,
        COALESCE(SUM(amount), 0) AS total
      FROM finance_wallet_ledger
      WHERE direction = 'IN'
        AND movement_type IN ('TOPUP_ONLINE', 'TOPUP_CASH', 'TOPUP_TRANSFER')
-       AND created_at >= ? AND created_at < ?
-     GROUP BY substr(created_at, 1, 7)`,
+       AND ${wibDateSql('created_at')} >= ? AND ${wibDateSql('created_at')} < ?
+     GROUP BY ${wibMonthSql('created_at')}`,
     [trendStart, trendEnd]
   )
 
@@ -544,7 +548,7 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
      FROM finance_payments p
      JOIN finance_allocations a ON a.payment_id = p.id
      WHERE p.fund_management = 'KOPERASI'
-       AND p.paid_at >= ? AND p.paid_at < ?
+       AND ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?
        AND p.correction_status != 'FULLY_CORRECTED'
        AND a.target_type = 'OBLIGATION'`,
     [periodStart, periodEnd]
@@ -560,7 +564,7 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
      FROM finance_payments p
      JOIN finance_allocations a ON a.payment_id = p.id
      WHERE p.fund_management = 'KOPERASI'
-       AND p.paid_at >= ? AND p.paid_at < ?
+       AND ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?
        AND p.correction_status != 'FULLY_CORRECTED'
        AND a.target_type = 'OBLIGATION'
      GROUP BY a.item_type
@@ -618,6 +622,9 @@ export async function getDashboardChartsData(periodInput?: string): Promise<{
  * Mengambil 8 transaksi paling baru lintas kategori (pembayaran tagihan, topup, penarikan, penyaluran, koreksi).
  */
 export async function getRecentTransactions(limit = 8): Promise<RecentTransactionItem[]> {
+  // Setelah cutover, Pra-Koperasi (dipegang Bendahara Pesantren) tidak tampil di beranda Koperasi.
+  const { cutoverActive } = await getFundScope()
+  const paymentFundSql = cutoverActive ? `p.fund_management = 'KOPERASI'` : '1 = 1'
   const rows = await query<{
     id: string
     source_table: 'PAYMENT' | 'WALLET' | 'DISTRIBUTION' | 'CORRECTION'
@@ -677,6 +684,7 @@ export async function getRecentTransactions(limit = 8): Promise<RecentTransactio
     FROM finance_payments p
     LEFT JOIN santri s ON s.id = p.santri_id
     LEFT JOIN users u ON u.id = p.received_by
+    WHERE ${paymentFundSql}
 
     UNION ALL
 
@@ -788,6 +796,7 @@ export async function getRecentTransactions(limit = 8): Promise<RecentTransactio
     JOIN finance_payments p ON p.id = c.target_payment_id
     LEFT JOIN santri s ON s.id = p.santri_id
     LEFT JOIN users u ON u.id = c.created_by
+    WHERE ${paymentFundSql}
 
     ORDER BY created_at DESC
     LIMIT ?

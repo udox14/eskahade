@@ -3,6 +3,7 @@ import { query, queryOne } from '@/lib/db'
 import { runtimeEnvironment } from '@/lib/db/runtime-environment'
 import { getEffectiveRoles, type SessionUser } from '@/lib/auth/session'
 import { toWibDateInputValue } from '@/lib/date/wib'
+import { wibDateSql } from '@/lib/finance/wib-date-sql'
 import { DASHBOARD_WIDGETS, type DashboardWidgetKey } from './catalog'
 
 export type WidgetLine = { label: string; detail?: string }
@@ -223,7 +224,7 @@ async function loadWidget(key: DashboardWidgetKey, ctx: Context): Promise<Dashbo
     const row = await cached(ctx, `payments:${ctx.monthStart}`, () => queryOne<{ total: number; count: number }>(
       `SELECT COALESCE(SUM(a.amount), 0) AS total, COUNT(DISTINCT p.id) AS count
        FROM finance_payments p JOIN finance_allocations a ON a.payment_id = p.id
-       WHERE p.paid_at >= ? AND p.paid_at < ?
+       WHERE ${wibDateSql('p.paid_at')} >= ? AND ${wibDateSql('p.paid_at')} < ?
          AND p.fund_management = 'KOPERASI' AND p.correction_status != 'FULLY_CORRECTED'
          AND a.target_type = 'OBLIGATION'`,
       [ctx.monthStart, ctx.nextMonthStart]
@@ -237,7 +238,7 @@ async function loadWidget(key: DashboardWidgetKey, ctx: Context): Promise<Dashbo
       `SELECT
          COALESCE(SUM(CASE WHEN direction = 'IN' AND movement_type IN ('TOPUP_ONLINE', 'TOPUP_CASH', 'TOPUP_TRANSFER') THEN amount ELSE 0 END), 0) AS topup,
          COALESCE(SUM(CASE WHEN direction = 'OUT' AND movement_type IN ('WITHDRAWAL_LOKET', 'WITHDRAWAL_KOLEKTIF') THEN amount WHEN movement_type = 'WITHDRAWAL_KOLEKTIF_RETURN' THEN -amount ELSE 0 END), 0) AS withdrawal
-       FROM finance_wallet_ledger WHERE created_at >= ? AND created_at < ?`,
+       FROM finance_wallet_ledger WHERE ${wibDateSql('created_at')} >= ? AND ${wibDateSql('created_at')} < ?`,
       [ctx.monthStart, ctx.nextMonthStart]
     ))
     return make(key, '/dashboard/keuangan/uang-jajan', rupiah(row?.topup ?? 0),

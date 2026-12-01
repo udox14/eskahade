@@ -19,6 +19,8 @@
     "test:pengajian-violations": "node scripts/test-pengajian-violations.cjs",
     "test:pengajian-photos": "node scripts/test-pengajian-photos.cjs",
     "test:finance:billing": "node scripts/test-finance-billing.cjs",
+    "test:finance:fund-management": "node scripts/test-finance-fund-management.cjs",
+    "test:finance:wib-dates": "node scripts/test-finance-wib-dates.cjs",
     "test:finance:statement-import": "node scripts/test-finance-statement-import.cjs",
     "test:finance:billing:d1": "node scripts/test-finance-billing-d1.cjs",
     "test:supervisi": "node scripts/test-supervisi.cjs",

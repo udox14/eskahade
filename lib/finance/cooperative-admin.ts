@@ -276,8 +276,9 @@ export async function getCooperativeIncomeBreakdown(range?: { from?: string; to?
 }> {
   const where: string[] = []
   const params: unknown[] = []
-  if (range?.from) { where.push('ci.created_at >= ?'); params.push(range.from) }
-  if (range?.to) { where.push('ci.created_at < ?'); params.push(range.to) }
+  // julianday() membandingkan instant waktu apa pun formatnya ('...Z' atau 'YYYY-MM-DD HH:MM:SS').
+  if (range?.from) { where.push('julianday(ci.created_at) >= julianday(?)'); params.push(range.from) }
+  if (range?.to) { where.push('julianday(ci.created_at) < julianday(?)'); params.push(range.to) }
   const clause = where.length ? 'WHERE ' + where.join(' AND ') : ''
   const signed = `CASE WHEN ci.entry_type = 'INCOME' THEN ci.amount ELSE -ci.amount END`
   const rows = await query<CooperativeIncomeBreakdownRow>(

@@ -1,4 +1,5 @@
 import { guardPage, guardRole } from '@/lib/auth/guard'
+import KoperasiCutoverPendingBanner from '@/components/finance/koperasi-cutover-pending-banner'
 import { getUangJajanData } from './actions'
 import UangJajanContent from './_page-content'
 
@@ -24,5 +25,10 @@ export default async function UangJajanPage() {
     pageSize: 50,
   })
 
-  return <UangJajanContent initialData={initialData} />
+  return (
+    <div className="space-y-4">
+      <KoperasiCutoverPendingBanner />
+      <UangJajanContent initialData={initialData} />
+    </div>
+  )
 }

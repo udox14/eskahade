@@ -101,7 +101,8 @@ export async function getLastClosedCashSession(
     `SELECT id, session_code, actual_closing_balance, closed_at
      FROM finance_cash_sessions
      WHERE operator_id = ? AND status = 'CLOSED' AND actual_closing_balance IS NOT NULL
-     ORDER BY closed_at DESC
+     -- julianday: closed_at bisa berformat campuran; rowid memecah seri bila ditutup pada waktu yang sama.
+     ORDER BY julianday(closed_at) DESC, rowid DESC
      LIMIT 1`,
     [operatorId]
   )
@@ -227,11 +228,13 @@ export async function recalculateCashSession(
     throw new Error(`Sesi kas dengan ID "${sessionId}" tidak ditemukan.`)
   }
 
-  // 1. Hitung kas masuk dari pembayaran tagihan kewajiban (finance_payments)
+  // 1. Hitung kas masuk dari pembayaran tagihan kewajiban (finance_payments).
+  //    Semua tunai yang dicatat di sesi ini ada di laci, apa pun label dananya (Pra-Koperasi sebelum
+  //    cutover tetap uang fisik di laci). Jembatan modul lama tidak pernah punya cash_session_id.
   const paymentsRes = await queryOne<{ total_payment_in: number }>(
     `SELECT COALESCE(SUM(gross_amount), 0) AS total_payment_in
      FROM finance_payments
-     WHERE cash_session_id = ? AND channel = 'CASH' AND status = 'PAID' AND fund_management = 'KOPERASI'`,
+     WHERE cash_session_id = ? AND channel = 'CASH' AND status = 'PAID'`,
     [sessionId]
   )
   const paymentCashIn = paymentsRes?.total_payment_in ?? 0

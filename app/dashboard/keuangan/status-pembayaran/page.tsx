@@ -1,4 +1,5 @@
 import { guardPage, guardRole } from '@/lib/auth/guard'
+import KoperasiCutoverPendingBanner from '@/components/finance/koperasi-cutover-pending-banner'
 import {
   getStatusPembayaranData,
   getStatusPembayaranFilterOptions,
@@ -43,9 +44,12 @@ export default async function StatusPembayaranPage({
   ])
 
   return (
-    <StatusPembayaranContent
-      initialData={initialData}
-      filterOptions={filterOptions}
-    />
+    <div className="space-y-4">
+      <KoperasiCutoverPendingBanner />
+      <StatusPembayaranContent
+        initialData={initialData}
+        filterOptions={filterOptions}
+      />
+    </div>
   )
 }

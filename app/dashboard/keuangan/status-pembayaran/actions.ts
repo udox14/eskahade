@@ -17,6 +17,7 @@ import {
 import { canAccessFeatureForSession } from '@/lib/auth/feature'
 import { getStudentsObligationMatrix } from '@/lib/finance/matrix'
 import { FINANCE_CUTOVER_START_MONTHLY } from '@/lib/finance/legacy'
+import { getFundScope } from '@/lib/finance/fund-management'
 import { FINANCE_ITEM_LABELS, type FinanceObligationStatus, type StudentObligationMatrixItem, type FinanceItemType } from '@/lib/finance/types'
 import { createPaymentOrder } from '@/lib/finance/orders'
 import { recordOrderPayment } from '@/lib/finance/payments'
@@ -372,6 +373,8 @@ export interface PaymentHistoryItem {
   status: string
   paidAt: string
   externalReference: string | null
+  /** PRE_KOPERASI = diterima & dipegang Bendahara Pesantren (sebelum cutover). */
+  fundManagement: 'PRE_KOPERASI' | 'KOPERASI'
   allocations: PaymentHistoryAllocationItem[]
   corrections?: PaymentCorrectionItem[]
 }
@@ -407,6 +410,8 @@ export interface StudentPaymentDetailResponse {
     tunggakanLegacy: LegacyArrearDetailItem[]
     riwayatBayar: PaymentHistoryItem[]
   }
+  /** Setelah cutover, pembayaran Pra-Koperasi diberi label agar tidak dikira ada di kas Koperasi. */
+  koperasiCutoverActive: boolean
   userPermissions: UserFinancePermissions
 }
 
@@ -2454,8 +2459,9 @@ export async function getStudentPaymentDetail(
       allocation_status: string
       paid_at: string
       external_reference: string | null
+      fund_management: string | null
     }>(
-      `SELECT id, payment_number, channel, method, gross_amount, net_amount,
+      `SELECT id, payment_number, channel, method, gross_amount, net_amount, fund_management,
               status, allocation_status, paid_at, external_reference
        FROM finance_payments
        WHERE santri_id = ?
@@ -2561,6 +2567,7 @@ export async function getStudentPaymentDetail(
           status: p.status,
           paidAt: p.paid_at,
           externalReference: p.external_reference,
+          fundManagement: p.fund_management === 'KOPERASI' ? 'KOPERASI' : 'PRE_KOPERASI',
           allocations: isUnallocated ? [] : allocs,
           corrections: paymentCorrections.length > 0 ? paymentCorrections : undefined,
         }
@@ -2600,6 +2607,7 @@ export async function getStudentPaymentDetail(
       tunggakanLegacy,
       riwayatBayar,
     },
+    koperasiCutoverActive: (await getFundScope()).cutoverActive,
     userPermissions: permissions,
   }
 }

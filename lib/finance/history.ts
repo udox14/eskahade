@@ -11,6 +11,9 @@ import { query, queryOne } from '@/lib/db'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { DEFAULT_FINANCE_PAGE_SIZE } from '@/lib/finance/constants'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
+import { getFundScope, resolveFundView, type FundView } from '@/lib/finance/fund-management'
+import { pushWibDateRange } from '@/lib/finance/wib-date-sql'
+import type { ReportFundInfo } from '@/lib/finance/reports'
 
 export type TransactionCategory =
   | 'PAYMENT'
@@ -84,6 +87,7 @@ export interface GlobalTransactionHistoryResponse {
     totalOutPesantren: number
     totalOutTitipan: number
   }
+  fund: ReportFundInfo
 }
 
 export interface FilterOptionsData {
@@ -128,14 +132,7 @@ export async function getGlobalTransactionHistory(
   }
 
   // 2. Filter Rentang Tanggal
-  if (params.startDate && params.startDate.trim() !== '') {
-    whereClauses.push(`t.created_at >= ?`)
-    queryParams.push(`${params.startDate.trim()} 00:00:00`)
-  }
-  if (params.endDate && params.endDate.trim() !== '') {
-    whereClauses.push(`t.created_at <= ?`)
-    queryParams.push(`${params.endDate.trim()} 23:59:59`)
-  }
+  pushWibDateRange(whereClauses, queryParams, 't.created_at', params.startDate, params.endDate)
 
   // 3. Filter Kategori Transaksi
   if (params.category && params.category !== 'ALL') {
@@ -173,10 +170,15 @@ export async function getGlobalTransactionHistory(
     queryParams.push(params.paymentSource)
   }
 
-  // 9. Filter Fund Management (PRE_KOPERASI vs KOPERASI)
-  if (params.fundManagement && params.fundManagement !== 'ALL') {
+  // 9. Pemisahan dana (PRE_KOPERASI vs KOPERASI). Setelah cutover default hanya Koperasi:
+  //    Pra-Koperasi dipegang Bendahara Pesantren, bukan kas Koperasi (lihat resolveFundView).
+  const fundScope = await getFundScope()
+  const fundView = resolveFundView(params.fundManagement as FundView | undefined, fundScope)
+  const nonFundWhereSql = whereClauses.join(' AND ')
+  const nonFundParams = [...queryParams]
+  if (fundView !== 'ALL') {
     whereClauses.push(`t.fund_management = ?`)
-    queryParams.push(params.fundManagement)
+    queryParams.push(fundView)
   }
 
   const whereSql = whereClauses.join(' AND ')
@@ -418,7 +420,19 @@ export async function getGlobalTransactionHistory(
     [...queryParams, pageSize, offset]
   )
 
-  const [countRow, rows] = await Promise.all([countPromise, rowsPromise])
+  const hiddenPrePromise = fundView === 'KOPERASI'
+    ? queryOne<{ total: number; n: number }>(
+        `
+        ${baseUnionSql}
+        SELECT COALESCE(SUM(t.amount), 0) AS total, COUNT(*) AS n
+        FROM all_transactions t
+        WHERE ${nonFundWhereSql} AND t.fund_management = 'PRE_KOPERASI'
+        `,
+        nonFundParams
+      )
+    : Promise.resolve(null)
+
+  const [countRow, rows, hiddenPre] = await Promise.all([countPromise, rowsPromise, hiddenPrePromise])
   const totalRecords = countRow?.total_count ?? 0
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize))
 
@@ -468,6 +482,13 @@ export async function getGlobalTransactionHistory(
       totalInTitipan: countRow?.in_titipan ?? 0,
       totalOutPesantren: countRow?.out_pesantren ?? 0,
       totalOutTitipan: countRow?.out_titipan ?? 0,
+    },
+    fund: {
+      view: fundView,
+      cutoverActive: fundScope.cutoverActive,
+      cutoverEffectiveAt: fundScope.effectiveAt,
+      hiddenPreKoperasiGross: hiddenPre?.total ?? 0,
+      hiddenPreKoperasiCount: hiddenPre?.n ?? 0,
     },
   }
 }

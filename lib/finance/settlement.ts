@@ -5,6 +5,7 @@
 
 import { query, queryOne, batch, generateId, now } from '@/lib/db'
 import { nonBillableSantriSqlPredicate } from '@/lib/finance/non-billable-santri'
+import { pushWibPeriod } from '@/lib/finance/wib-date-sql'
 import type {
   FinanceSettlement,
   FinanceSettlementItem,
@@ -28,10 +29,7 @@ export async function getCandidatePaymentsForSettlement(
   ]
   const params: unknown[] = []
 
-  if (period) {
-    conditions.push(`p.paid_at LIKE ?`)
-    params.push(`${period}%`)
-  }
+  pushWibPeriod(conditions, params, 'p.paid_at', period)
 
   const whereSql = conditions.join(' AND ')
 

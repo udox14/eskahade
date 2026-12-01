@@ -34,6 +34,8 @@ import { SelectPicker, type SelectPickerOption } from '@/components/ui/select-pi
 import { formatFinanceDate } from '@/lib/finance/date-format'
 import { toast } from 'sonner'
 import CooperativeIncomeCard from './cooperative-income-card'
+import { FundScopeNotice, FundViewPicker, PraKoperasiBadge } from '@/components/finance/fund-scope-notice'
+import type { FundView } from '@/lib/finance/fund-management'
 import { CashSessionDetailModal } from './cash-session-detail-modal'
 import { ReportPrintModals } from './report-print-modals'
 import {
@@ -122,6 +124,7 @@ interface FilterOverrides {
   recipientType?: string
   providerId?: string
   exemptionStatus?: 'ACTIVE' | 'REVOKED' | 'ALL'
+  fundView?: FundView
 }
 
 const PAGE_SIZE_OPTIONS: SelectPickerOption[] = [
@@ -233,6 +236,10 @@ export default function LaporanKeuanganContent({
 
   // Report Data States
   const [receiptsData, setReceiptsData] = useState<ReceiptsReportResponse>(initialReceipts)
+  // Setelah cutover default Koperasi; Pra-Koperasi (Bendahara Pesantren) hanya bila dipilih.
+  const defaultFundView: FundView = initialReceipts.fund.cutoverActive ? 'KOPERASI' : 'ALL'
+  const [fundView, setFundView] = useState<FundView>(initialReceipts.fund.view)
+  const isPraKoperasiView = receiptsData.fund.view === 'PRE_KOPERASI'
   const [distributionsData, setDistributionsData] = useState<DistributionsReportResponse | null>(null)
   const [arrearsData, setArrearsData] = useState<ArrearsReportResponse | null>(null)
   const [exemptionsData, setExemptionsData] = useState<ExemptionsReportResponse | null>(null)
@@ -315,6 +322,12 @@ export default function LaporanKeuanganContent({
     }))
   }, [filterOptions.students, asrama, search])
 
+  const changeFundView = (view: FundView) => {
+    setFundView(view)
+    setCurrentPage(1)
+    loadReportData('PENERIMAAN', 1, pageSize, { fundView: view })
+  }
+
   const buildBaseFilter = (page: number, size: number, overrides?: FilterOverrides) => {
     const effSearch = overrides?.search !== undefined ? overrides.search : search
     const effStartDate = overrides?.startDate !== undefined ? overrides.startDate : startDate
@@ -349,6 +362,7 @@ export default function LaporanKeuanganContent({
     const effPeriod = overrides?.period !== undefined ? overrides.period : period
     const effWalletMode = overrides?.walletMode !== undefined ? overrides.walletMode : walletMode
     const effOperatorId = overrides?.operatorId !== undefined ? overrides.operatorId : operatorId
+    const effFundView = overrides?.fundView !== undefined ? overrides.fundView : fundView
 
     startTransition(async () => {
       try {
@@ -360,6 +374,7 @@ export default function LaporanKeuanganContent({
             await fetchReceiptsReport({
               ...baseFilter,
               itemType: effItemType !== 'ALL' ? effItemType : undefined,
+              fundManagement: effFundView,
             })
           )
         } else if (tab === 'PENYALURAN') {
@@ -461,6 +476,7 @@ export default function LaporanKeuanganContent({
     setAsrama('ALL')
     setKelas('ALL')
     setItemType('ALL')
+    setFundView(defaultFundView)
     setOperatorId('ALL')
     setRecipientType('ALL')
     setProviderId('ALL')
@@ -475,6 +491,7 @@ export default function LaporanKeuanganContent({
       asrama: 'ALL',
       kelas: 'ALL',
       itemType: 'ALL',
+      fundView: defaultFundView,
       operatorId: 'ALL',
       recipientType: 'ALL',
       providerId: 'ALL',
@@ -526,6 +543,7 @@ export default function LaporanKeuanganContent({
         const { items, totalRecords, truncated } = await fetchReceiptsForExport({
           ...buildBaseFilter(1, pageSize),
           itemType: itemType !== 'ALL' ? itemType : undefined,
+          fundManagement: fundView,
         })
         await exportReceiptsExcel(items, filterSummary)
         notify(items.length, totalRecords, truncated)
@@ -787,6 +805,10 @@ export default function LaporanKeuanganContent({
         aria-busy={isPending}
         className={`space-y-5 transition-opacity duration-200 ${isPending ? 'opacity-60' : ''}`}
       >
+        {activeTab === 'PENERIMAAN' && (
+          <FundScopeNotice fund={receiptsData.fund} onChange={changeFundView} />
+        )}
+
         {/* 3. KPI Summary Cards (4 kartu seragam, tampil di atas fold) */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
           {activeTab === 'PENERIMAAN' && (
@@ -807,14 +829,14 @@ export default function LaporanKeuanganContent({
                 iconClassName="text-emerald-700"
               />
               <KpiCard
-                label="Pendapatan Koperasi"
+                label={isPraKoperasiView ? 'Biaya Admin (Pra-Koperasi)' : 'Pendapatan Koperasi'}
                 value={formatRupiah(receiptsData.kpi.totalFee + receiptsData.kpi.totalUniqueCode)}
                 subtext={`Admin ${formatRupiah(receiptsData.kpi.totalFee)} · Kode unik ${formatRupiah(receiptsData.kpi.totalUniqueCode)}`}
                 icon={Coins}
                 iconClassName="text-slate-600"
               />
               <KpiCard
-                label="Penerimaan Tunai Loket"
+                label={isPraKoperasiView ? 'Penerimaan Tunai (Bendahara Pesantren)' : 'Penerimaan Tunai Loket'}
                 value={formatRupiah(receiptsData.kpi.cashGross)}
                 subtext={`BRIVA ${formatRupiah(Math.max(0, receiptsData.kpi.onlineGross - receiptsData.kpi.transferGross))} · Transfer ${formatRupiah(receiptsData.kpi.transferGross)}`}
                 icon={Banknote}
@@ -1221,6 +1243,13 @@ export default function LaporanKeuanganContent({
 
                 <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
                   {/* Primary Contextual Filters */}
+                  {activeTab === 'PENERIMAAN' && (
+                    <FundViewPicker
+                      fund={receiptsData.fund}
+                      onChange={changeFundView}
+                      className="w-full sm:w-auto [&>button]:w-full"
+                    />
+                  )}
                   {(activeTab === 'PENERIMAAN' || activeTab === 'PENUNGGAK' || activeTab === 'PEMBEBASAN') && (
                     <SelectPicker
                       value={itemType}
@@ -1551,6 +1580,9 @@ export default function LaporanKeuanganContent({
                               <span className="font-mono text-slate-700">{row.paymentNumber}</span>
                             </span>
                             <div className="flex items-center gap-1.5">
+                              {receiptsData.fund.cutoverActive && row.fundManagement === 'PRE_KOPERASI' && (
+                                <PraKoperasiBadge />
+                              )}
                               <span className={`inline-flex rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${ch.className}`}>
                                 {ch.label}
                               </span>
@@ -1593,6 +1625,9 @@ export default function LaporanKeuanganContent({
                               </td>
                               <td className="py-3 px-3 font-mono font-medium text-slate-800 whitespace-nowrap">
                                 {row.paymentNumber}
+                                {receiptsData.fund.cutoverActive && row.fundManagement === 'PRE_KOPERASI' && (
+                                  <div className="mt-1 font-sans"><PraKoperasiBadge /></div>
+                                )}
                               </td>
                               <td className="py-3 px-3 text-slate-500 whitespace-nowrap tabular-nums">
                                 {formatFinanceDate(row.paidAt, true)}
@@ -2105,6 +2140,9 @@ export default function LaporanKeuanganContent({
                                 </td>
                                 <td className="py-2.5 px-3 font-mono font-medium text-slate-800 whitespace-nowrap">
                                   {p.paymentNumber}
+                                  {receiptsData.fund.cutoverActive && p.fundManagement === 'PRE_KOPERASI' && (
+                                    <PraKoperasiBadge className="ml-1.5 font-sans align-middle" />
+                                  )}
                                 </td>
                                 <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                                   {formatPaymentMethod(p.method)}

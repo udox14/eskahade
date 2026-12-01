@@ -56,6 +56,9 @@ jobs:
           npm run test:finance:billing
           npm run test:finance:billing:d1
           node scripts/test-finance-remediation.cjs
+          npm run test:finance:fund-management
+          npm run test:finance:wib-dates
+          node scripts/test-finance-cash-transfers.cjs
           node scripts/test-finance-operations-remediation.cjs
           node scripts/test-finance-bri-remediation.cjs
           node scripts/test-finance-bri-callback-evidence.cjs

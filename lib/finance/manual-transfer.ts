@@ -169,7 +169,7 @@ export async function getTransferReviewDetail(id: string) {
       `SELECT s.submission_number, st.nama_lengkap AS santri_nama, s.status FROM finance_transfer_submissions s
        JOIN santri st ON st.id = s.santri_id
        WHERE s.expected_amount = ? AND s.id != ? AND s.status IN ('MENUNGGU_VERIFIKASI','PERLU_PERBAIKAN','DITERIMA')
-         AND s.created_at >= datetime(?, '-7 days') LIMIT 5`,
+         AND julianday(s.created_at) >= julianday(?) - 7 LIMIT 5`,
       [submission.expected_amount, id, submission.created_at]),
     submission.sender_name ? query<{ submission_number: string; santri_nama: string; expected_amount: number }>(
       `SELECT s.submission_number, st.nama_lengkap AS santri_nama, s.expected_amount FROM finance_transfer_submissions s

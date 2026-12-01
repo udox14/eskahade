@@ -194,6 +194,13 @@ async function main() {
   })
 
   await test('Kas Bank menu: list filters and per-role scope', async () => {
+    // Tanggal bank di bawah tetap; jam dibekukan agar batas "maks. 7 hari lalu" tidak kedaluwarsa.
+    const realNow = Date.now
+    Date.now = () => Date.parse('2026-11-20T00:00:00Z')
+    try { await kasBankMenuScenario() } finally { Date.now = realNow }
+  })
+
+  async function kasBankMenuScenario() {
     const own = await cs.openCashSession('cashier', 1000000)
     const other = await cs.openCashSession('cashier-2', 1000000)
     const a = await record('cashier', { amount: 100000, bankTransactedAt: '2026-11-18T03:00:00Z' })
@@ -222,7 +229,7 @@ async function main() {
     assert.equal(data.viewer.seesAll, true); assert.equal(data.total, 2); assert.equal(data.cashSession, null)
     assert.ok(other.id)
     h.state.session = { id: 'admin', role: 'admin', roles: ['admin'], full_name: 'Admin' }
-  })
+  }
 
   console.log(`cash transfers: ${count} passed`)
 }
