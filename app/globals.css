@@ -256,7 +256,7 @@ body {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-.portal-page { animation: portal-page-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.portal-page { animation: portal-page-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) backwards; } /* tanpa fill forwards: jangan sisakan stacking context yang menutupi sheet */
 
 /* Daftar bertahap: set --i (indeks) lewat style */
 .portal-stagger { animation: portal-rise 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(min(var(--i, 0), 8) * 40ms); }
@@ -306,6 +306,20 @@ body {
   100% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
 }
 .portal-ping { animation: portal-ping-once 1.2s ease-out 2; }
+
+/* Bottom sheet: naik dari bawah saat buka, turun saat tutup (modal di tengah pada layar lebar) */
+@keyframes portal-sheet-up   { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes portal-sheet-down { from { transform: translateY(var(--sheet-y, 0px)); } to { transform: translateY(100%); } }
+@keyframes portal-modal-in   { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes portal-modal-out  { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes portal-fade-in    { from { opacity: 0; } to { opacity: 1; } }
+.portal-sheet-enter { animation: portal-sheet-up 0.38s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.portal-sheet-exit  { animation: portal-sheet-down 0.28s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.portal-backdrop-in { animation: portal-fade-in 0.25s ease-out both; }
+@media (min-width: 640px) {
+  .portal-sheet-enter { animation: portal-modal-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both; }
+  .portal-sheet-exit  { animation: portal-modal-out 0.18s ease-in both; }
+}
 
 /* Bottom sheet: keluar */
 @keyframes portal-sheet-out {
