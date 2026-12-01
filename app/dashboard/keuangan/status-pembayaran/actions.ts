@@ -48,11 +48,19 @@ export interface StatusPembayaranKpi {
   totalTunggakanNominal: number
 }
 
+/** 100% hanya bila benar-benar lunas (dibulatkan ke bawah). */
+function paidPercent(paid: number, target: number): number {
+  if (!(target > 0) || !(paid > 0)) return 0
+  return Math.min(100, Math.floor((paid / target) * 100))
+}
+
 export interface ItemBreakdownKpi {
   itemType: string
   itemLabel: string
   targetNominal: number
-  paidNominal: number
+  /** Persentase terbayar (dibulatkan ke bawah). Nominal terbayar sengaja tidak dikirim: sebagian besar
+   *  berasal dari modul lama (Pra-Koperasi) dan bukan uang yang dipegang Koperasi. */
+  paidPercent: number
   remainingNominal: number
   totalCount: number
   lunasCount: number
@@ -67,7 +75,7 @@ export interface RingkasanKpi {
 
 export interface BulananKpi {
   totalTagihanNominal: number
-  sudahTerbayarNominal: number
+  paidPercent: number
   sisaTagihanNominal: number
   totalTagihanCount: number
   lunasCount: number
@@ -76,7 +84,7 @@ export interface BulananKpi {
 
 export interface TahunanKpi {
   totalTagihanNominal: number
-  sudahTerbayarNominal: number
+  paidPercent: number
   sisaTagihanNominal: number
   totalTagihanCount: number
   lunasCount: number
@@ -86,7 +94,7 @@ export interface TahunanKpi {
 
 export interface UsppKpi {
   totalKomitmenNominal: number
-  terkumpulNominal: number
+  terkumpulPercent: number
   sisaPiutangNominal: number
   santriLunasCount: number
   santriMencicilCount: number
@@ -1206,7 +1214,7 @@ async function fetchBulananData(options: {
   const totalCount = countRes?.total ?? 0
 
   let totalTagihanNominal = 0
-  let sudahTerbayarNominal = 0
+  let sudahTerbayarNominal = 0 // hanya untuk persentase; tidak dikirim ke klien
   let sisaTagihanNominal = 0
   let totalTagihanCount = 0
   let lunasCount = 0
@@ -1230,7 +1238,7 @@ async function fetchBulananData(options: {
       itemType: type,
       itemLabel: FINANCE_ITEM_LABELS[type as keyof typeof FINANCE_ITEM_LABELS] || type,
       targetNominal: target,
-      paidNominal: paid,
+      paidPercent: paidPercent(paid, target),
       remainingNominal: remaining,
       totalCount: count,
       lunasCount: lunas,
@@ -1239,7 +1247,7 @@ async function fetchBulananData(options: {
 
   const bulananKpi: BulananKpi = {
     totalTagihanNominal,
-    sudahTerbayarNominal,
+    paidPercent: paidPercent(sudahTerbayarNominal, totalTagihanNominal),
     sisaTagihanNominal,
     totalTagihanCount,
     lunasCount,
@@ -1443,7 +1451,7 @@ async function fetchTahunanData(options: {
   const totalCount = countRes?.total ?? 0
 
   let totalTagihanNominal = 0
-  let sudahTerbayarNominal = 0
+  let sudahTerbayarNominal = 0 // hanya untuk persentase; tidak dikirim ke klien
   let sisaTagihanNominal = 0
   let totalTagihanCount = 0
   let lunasCount = 0
@@ -1470,7 +1478,7 @@ async function fetchTahunanData(options: {
       itemType: type,
       itemLabel: FINANCE_ITEM_LABELS[type as keyof typeof FINANCE_ITEM_LABELS] || type,
       targetNominal: target,
-      paidNominal: paid,
+      paidPercent: paidPercent(paid, target),
       remainingNominal: remaining,
       totalCount: count,
       lunasCount: lunas,
@@ -1479,7 +1487,7 @@ async function fetchTahunanData(options: {
 
   const tahunanKpi: TahunanKpi = {
     totalTagihanNominal,
-    sudahTerbayarNominal,
+    paidPercent: paidPercent(sudahTerbayarNominal, totalTagihanNominal),
     sisaTagihanNominal,
     totalTagihanCount,
     lunasCount,
@@ -1675,7 +1683,7 @@ async function fetchUsppData(options: {
 
   const usppKpi: UsppKpi = {
     totalKomitmenNominal: aggRes?.total_komitmen ?? 0,
-    terkumpulNominal: aggRes?.total_terkumpul ?? 0,
+    terkumpulPercent: paidPercent(aggRes?.total_terkumpul ?? 0, aggRes?.total_komitmen ?? 0),
     sisaPiutangNominal: aggRes?.sisa_piutang ?? 0,
     santriLunasCount: aggRes?.lunas_count ?? 0,
     santriMencicilCount: aggRes?.mencicil_count ?? 0,

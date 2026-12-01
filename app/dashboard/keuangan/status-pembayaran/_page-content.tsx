@@ -776,14 +776,14 @@ export default function StatusPembayaranContent({
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
                 <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs font-semibold uppercase tracking-wide">Sudah Terbayar</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide">Tagihan Lunas</span>
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                 </div>
                 <div className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatRupiah(data.tabKpi?.bulanan?.sudahTerbayarNominal ?? 0)}
+                  {data.tabKpi?.bulanan?.lunasCount ?? 0}
                 </div>
                 <p className="mt-3.5 border-t border-slate-100 pt-2.5 text-xs font-medium text-emerald-700 tabular-nums">
-                  {data.tabKpi?.bulanan?.lunasCount ?? 0} tagihan lunas
+                  {data.tabKpi?.bulanan?.paidPercent ?? 0}% nilai tagihan terbayar
                 </p>
               </div>
 
@@ -812,13 +812,7 @@ export default function StatusPembayaranContent({
                 </div>
                 <div className="mt-2.5 flex items-baseline gap-1.5">
                   <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                    {data.tabKpi?.bulanan?.totalTagihanNominal
-                      ? Math.round(
-                          ((data.tabKpi.bulanan.sudahTerbayarNominal || 0) /
-                            data.tabKpi.bulanan.totalTagihanNominal) *
-                            100
-                        )
-                      : 0}
+                    {data.tabKpi?.bulanan?.paidPercent ?? 0}
                     %
                   </span>
                   <span className="text-xs font-medium text-slate-500">terkumpul</span>
@@ -850,10 +844,7 @@ export default function StatusPembayaranContent({
                 {showBreakdown.BULANAN && (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {data.tabKpi.bulanan.itemBreakdown.map((item) => {
-                      const itemPercent =
-                        item.targetNominal > 0
-                          ? Math.round((item.paidNominal / item.targetNominal) * 100)
-                          : 0
+                      const itemPercent = item.paidPercent
                       const IconComponent =
                         item.itemType === 'SPP'
                           ? GraduationCap
@@ -878,9 +869,9 @@ export default function StatusPembayaranContent({
                             </div>
                             <div className="mt-3 flex items-baseline justify-between tabular-nums">
                               <div>
-                                <span className="text-[11px] text-slate-500 block">Terbayar</span>
-                                <span className="text-base font-bold text-slate-900">
-                                  {formatRupiah(item.paidNominal)}
+                                <span className="text-[11px] text-slate-500 block">Lunas</span>
+                                <span className="whitespace-nowrap text-base font-bold text-slate-900">
+                                  {item.lunasCount} / {item.totalCount}
                                 </span>
                               </div>
                               <div className="text-right">
@@ -893,7 +884,7 @@ export default function StatusPembayaranContent({
                           </div>
                           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500 tabular-nums">
                             <span>
-                              Lunas: <strong className="text-slate-700">{item.lunasCount}</strong>/{item.totalCount}
+                              Belum lunas: <strong className="text-slate-700">{Math.max(0, item.totalCount - item.lunasCount)}</strong>
                             </span>
                             <span>
                               Target: <strong className="text-slate-700">{formatRupiah(item.targetNominal)}</strong>
@@ -925,14 +916,14 @@ export default function StatusPembayaranContent({
 
               <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
                 <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs font-semibold uppercase tracking-wide">Sudah Terbayar</span>
+                  <span className="text-xs font-semibold uppercase tracking-wide">Tagihan Lunas</span>
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
                 </div>
                 <div className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatRupiah(data.tabKpi?.tahunan?.sudahTerbayarNominal ?? 0)}
+                  {data.tabKpi?.tahunan?.lunasCount ?? 0}
                 </div>
                 <p className="mt-3.5 border-t border-slate-100 pt-2.5 text-xs font-medium text-emerald-700 tabular-nums">
-                  {data.tabKpi?.tahunan?.lunasCount ?? 0} tagihan lunas
+                  {data.tabKpi?.tahunan?.paidPercent ?? 0}% nilai tagihan terbayar
                 </p>
               </div>
 
@@ -993,10 +984,7 @@ export default function StatusPembayaranContent({
                 {showBreakdown.TAHUNAN && (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     {data.tabKpi.tahunan.itemBreakdown.map((item) => {
-                      const itemPercent =
-                        item.targetNominal > 0
-                          ? Math.round((item.paidNominal / item.targetNominal) * 100)
-                          : 0
+                      const itemPercent = item.paidPercent
                       const IconComponent =
                         item.itemType === 'EHB'
                           ? FileText
@@ -1021,9 +1009,9 @@ export default function StatusPembayaranContent({
                             </div>
                             <div className="mt-3 flex items-baseline justify-between tabular-nums">
                               <div>
-                                <span className="text-[11px] text-slate-500 block">Terbayar</span>
-                                <span className="text-base font-bold text-slate-900">
-                                  {formatRupiah(item.paidNominal)}
+                                <span className="text-[11px] text-slate-500 block">Lunas</span>
+                                <span className="whitespace-nowrap text-base font-bold text-slate-900">
+                                  {item.lunasCount} / {item.totalCount}
                                 </span>
                               </div>
                               <div className="text-right">
@@ -1036,7 +1024,7 @@ export default function StatusPembayaranContent({
                           </div>
                           <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs text-slate-500 tabular-nums">
                             <span>
-                              Lunas: <strong className="text-slate-700">{item.lunasCount}</strong>/{item.totalCount}
+                              Belum lunas: <strong className="text-slate-700">{Math.max(0, item.totalCount - item.lunasCount)}</strong>
                             </span>
                             <span>
                               Target: <strong className="text-slate-700">{formatRupiah(item.targetNominal)}</strong>
@@ -1067,26 +1055,17 @@ export default function StatusPembayaranContent({
 
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
               <div className="flex items-center justify-between text-slate-500">
-                <span className="text-xs font-semibold uppercase tracking-wide">Terkumpul</span>
+                <span className="text-xs font-semibold uppercase tracking-wide">Tingkat Pelunasan</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
               </div>
-              <div className="mt-2.5 flex items-baseline gap-2">
+              <div className="mt-2.5 flex items-baseline gap-1.5">
                 <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-                  {formatRupiah(data.tabKpi?.uspp?.terkumpulNominal ?? 0)}
+                  {data.tabKpi?.uspp?.terkumpulPercent ?? 0}%
                 </span>
-                <span className="ml-auto rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700 tabular-nums">
-                  {data.tabKpi?.uspp?.totalKomitmenNominal
-                    ? Math.round(
-                        ((data.tabKpi.uspp.terkumpulNominal || 0) /
-                          data.tabKpi.uspp.totalKomitmenNominal) *
-                          100
-                      )
-                    : 0}
-                  %
-                </span>
+                <span className="text-xs font-medium text-slate-500">terbayar</span>
               </div>
               <p className="mt-3.5 border-t border-slate-100 pt-2.5 text-xs text-slate-500">
-                Dana pembangunan terealisasi
+                Dari total komitmen uang pangkal
               </p>
             </div>
 

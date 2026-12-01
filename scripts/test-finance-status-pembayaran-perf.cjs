@@ -220,6 +220,20 @@ async function main(){
   assert(nonTrivial>5,'fixture must produce non-trivial KPI values');
  });
 
+ await test('KPI never exposes paid/collected Rupiah totals (old-module money), only percentages',async()=>{
+  let nonZero=0;
+  for(const c of cases.filter(c=>['BULANAN','TAHUNAN','USPP'].includes(c.tab))){
+   const r=await actions.getStatusPembayaranData(c);
+   const json=JSON.stringify(r.tabKpi??{});
+   assert(!/sudahTerbayarNominal|paidNominal|terkumpulNominal/.test(json),JSON.stringify(c));
+   const k=r.tabKpi?.bulanan??r.tabKpi?.tahunan;
+   for(const p of [k?.paidPercent,r.tabKpi?.uspp?.terkumpulPercent,...(k?.itemBreakdown??[]).map(i=>i.paidPercent)])
+    if(p!==undefined){assert(Number.isInteger(p)&&p>=0&&p<=100,`percent ${p}`);if(p>0)nonZero++}
+   for(const i of k?.itemBreakdown??[]) if(i.paidPercent===100) assert.equal(i.remainingNominal,0,'100% only when fully paid');
+  }
+  assert(nonZero>0,'fixture must produce paid percentages');
+ });
+
  await test('query count no longer grows with the number of santri (no 80-id chunk loops)',async()=>{
   const counted=async()=>{let n=0;const q=h.adapter.query,q1=h.adapter.queryOne;
    h.adapter.query=async(...a)=>{n++;return q(...a)};h.adapter.queryOne=async(...a)=>{n++;return q1(...a)};
