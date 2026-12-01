@@ -34,7 +34,7 @@ import { SelectPicker, type SelectPickerOption } from '@/components/ui/select-pi
 import { formatFinanceDate } from '@/lib/finance/date-format'
 import { toast } from 'sonner'
 import CooperativeIncomeCard from './cooperative-income-card'
-import { FundScopeNotice, FundViewPicker, PraKoperasiBadge } from '@/components/finance/fund-scope-notice'
+import { FundScopeNotice, FundViewPicker, PraKoperasiBadge, fundViewSummary } from '@/components/finance/fund-scope-notice'
 import type { FundView } from '@/lib/finance/fund-management'
 import { CashSessionDetailModal } from './cash-session-detail-modal'
 import { ReportPrintModals } from './report-print-modals'
@@ -545,7 +545,8 @@ export default function LaporanKeuanganContent({
           itemType: itemType !== 'ALL' ? itemType : undefined,
           fundManagement: fundView,
         })
-        await exportReceiptsExcel(items, filterSummary)
+        const rangeSummary = startDate || endDate ? ` | Rentang: ${startDate || 'Awal'} s.d. ${endDate || 'Akhir'}` : ''
+        await exportReceiptsExcel(items, filterSummary + rangeSummary + fundViewSummary(receiptsData.fund))
         notify(items.length, totalRecords, truncated)
       } else if (activeTab === 'PENYALURAN') {
         const { items, totalRecords, truncated } = await fetchDistributionsForExport({

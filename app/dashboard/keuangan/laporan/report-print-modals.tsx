@@ -1,5 +1,6 @@
 'use client'
 
+import { fundViewSummary } from '@/components/finance/fund-scope-notice'
 import React from 'react'
 import ReportPrintableView from '@/components/finance/report-printable-view'
 import { formatFinanceDate } from '@/lib/finance/date-format'
@@ -109,9 +110,9 @@ export function ReportPrintModals({
         <ReportPrintableView<ReceiptItemRow>
           isOpen={isOpen}
           onClose={onClose}
-          title="LAPORAN PENERIMAAN KAS & PEMBAYARAN"
+          title={receiptsData.fund.view === 'PRE_KOPERASI' ? 'ARSIP PENERIMAAN PRA-KOPERASI' : 'LAPORAN PENERIMAAN KAS & PEMBAYARAN'}
           subtitle="Pondok Pesantren Eskahade — Rekap Penerimaan BRIVA, Transfer Manual & Tunai"
-          filterSummary={`Asrama: ${asramaLabel} | Kelas: ${kelasLabel} | Periode: ${periodLabel}`}
+          filterSummary={`Asrama: ${asramaLabel} | Kelas: ${kelasLabel} | Periode: ${periodLabel}${startDate || endDate ? ` | Rentang: ${dateRangeLabel}` : ''}${fundViewSummary(receiptsData.fund)}`}
           kpis={[
             { label: 'Total Bruto', value: formatRupiah(receiptsData.kpi.totalGross) },
             { label: 'Admin Koperasi', value: formatRupiah(receiptsData.kpi.totalFee) },

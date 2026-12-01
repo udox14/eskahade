@@ -3,6 +3,7 @@
 // app/dashboard/keuangan/riwayat/transaction-detail-drawer.tsx
 // Slide-over Drawer untuk Rincian Transaksi Global (PRD Bab 30 & UI/UX Guidelines Bab 43)
 
+import { PRA_KOPERASI_HINT, PraKoperasiBadge } from '@/components/finance/fund-scope-notice'
 import React, { useEffect, useState, useTransition } from 'react'
 import {
   X,
@@ -21,6 +22,8 @@ import type { GlobalTransactionRow } from '@/lib/finance/history'
 interface TransactionDetailDrawerProps {
   transaction: GlobalTransactionRow | null
   onClose: () => void
+  /** Setelah cutover, transaksi Pra-Koperasi diberi keterangan bahwa uangnya bukan kas Koperasi. */
+  koperasiCutoverActive?: boolean
 }
 
 function formatRupiah(val: number): string {
@@ -121,6 +124,7 @@ function formatRecipientLabel(info?: string | null): string {
 export function TransactionDetailDrawer({
   transaction,
   onClose,
+  koperasiCutoverActive = false,
 }: TransactionDetailDrawerProps) {
   const [detailData, setDetailData] = useState<Awaited<ReturnType<typeof getTransactionDetail>> | null>(null)
   const [isPending, startTransition] = useTransition()
@@ -208,6 +212,12 @@ export function TransactionDetailDrawer({
                     <span>·</span>
                     <span>{formatFinanceDate(transaction.createdAt, true)}</span>
                   </div>
+                  {koperasiCutoverActive && transaction.fundManagement === 'PRE_KOPERASI' && (
+                    <p className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-800">
+                      <PraKoperasiBadge className="shrink-0" />
+                      <span>{PRA_KOPERASI_HINT}</span>
+                    </p>
+                  )}
                 </div>
 
                 <button

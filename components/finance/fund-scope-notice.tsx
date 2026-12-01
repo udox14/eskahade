@@ -18,6 +18,14 @@ const FUND_VIEW_OPTIONS: SelectPickerOption[] = [
   { value: 'PRE_KOPERASI', label: 'Pra-Koperasi (Bendahara Pesantren)' },
 ]
 
+/** Keterangan dana untuk cetak/Excel. Kosong sebelum cutover (semua dana tampil seperti biasa). */
+export function fundViewSummary(fund: ReportFundInfo): string {
+  if (!fund.cutoverActive) return ''
+  return fund.view === 'PRE_KOPERASI'
+    ? ' | Dana: Pra-Koperasi (dipegang Bendahara Pesantren, bukan kas Koperasi)'
+    : ' | Dana: Koperasi'
+}
+
 const rupiah = (n: number) => `Rp${Math.round(n).toLocaleString('id-ID')}`
 
 /** Hanya tampil setelah cutover efektif. */

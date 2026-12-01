@@ -1030,6 +1030,7 @@ export default function RiwayatTransaksiContent({
         }
         transaction={selectedTransaction}
         onClose={() => setSelectedTransaction(null)}
+        koperasiCutoverActive={history.fund.cutoverActive}
       />
     </div>
   )
