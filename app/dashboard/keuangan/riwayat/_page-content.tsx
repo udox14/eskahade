@@ -27,8 +27,7 @@ import { DEFAULT_FINANCE_PAGE_SIZE } from '@/lib/finance/constants'
 import { FINANCE_ITEM_LABELS, type FinanceItemType } from '@/lib/finance/types'
 import { formatFinanceDate } from '@/lib/finance/date-format'
 import { TransactionDetailDrawer } from './transaction-detail-drawer'
-import { FundScopeNotice, FundViewPicker, PraKoperasiBadge } from '@/components/finance/fund-scope-notice'
-import type { FundView } from '@/lib/finance/fund-management'
+import { FundScopeNotice } from '@/components/finance/fund-scope-notice'
 import { getGlobalHistoryData, type UserHistoryPermissions } from './actions'
 import type {
   GlobalTransactionHistoryResponse,
@@ -188,11 +187,6 @@ export default function RiwayatTransaksiContent({
   const [channel, setChannel] = useState('ALL')
   const [status, setStatus] = useState('ALL')
   const [asrama, setAsrama] = useState('ALL')
-  // Setelah cutover default Koperasi; arsip Pra-Koperasi (Bendahara Pesantren) hanya bila dipilih.
-  const defaultFundView: FundView = initialHistory.fund.cutoverActive ? 'KOPERASI' : 'ALL'
-  const [fundView, setFundView] = useState<FundView>(initialHistory.fund.view)
-  const showPraBadge = (tx: GlobalTransactionRow) =>
-    history.fund.cutoverActive && tx.fundManagement === 'PRE_KOPERASI'
 
   // Sorting & Pagination States
   const [sortBy, setSortBy] = useState<'createdAt' | 'amount' | 'transactionNumber'>('createdAt')
@@ -238,7 +232,6 @@ export default function RiwayatTransaksiContent({
       channel: overrides?.channel !== undefined ? overrides.channel : channel,
       status: overrides?.status !== undefined ? overrides.status : status,
       asrama: overrides?.asrama !== undefined ? overrides.asrama : asrama,
-      fundManagement: overrides?.fundManagement !== undefined ? overrides.fundManagement : fundView,
       sortBy: overrides?.sortBy !== undefined ? overrides.sortBy : sortBy,
       sortDirection: overrides?.sortDirection !== undefined ? overrides.sortDirection : sortDirection,
       page: overrides?.page !== undefined ? overrides.page : currentPage,
@@ -278,15 +271,8 @@ export default function RiwayatTransaksiContent({
     fetchTransactions({ category: val, page: 1 })
   }
 
-  const handleFundViewChange = (view: FundView) => {
-    setFundView(view)
-    setCurrentPage(1)
-    fetchTransactions({ fundManagement: view, page: 1 })
-  }
-
   const handleResetFilters = () => {
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current)
-    setFundView(defaultFundView)
     setSearch('')
     setStartDate('')
     setEndDate('')
@@ -305,7 +291,6 @@ export default function RiwayatTransaksiContent({
       channel: 'ALL',
       status: 'ALL',
       asrama: 'ALL',
-      fundManagement: defaultFundView,
       page: 1,
     })
   }
@@ -381,7 +366,7 @@ export default function RiwayatTransaksiContent({
         aria-busy={isPending}
         className={`space-y-5 transition-opacity duration-200 ${isPending ? 'opacity-60' : ''}`}
       >
-        <FundScopeNotice fund={history.fund} onChange={handleFundViewChange} />
+        <FundScopeNotice fund={history.fund} />
 
         {/* 2. 4 Kartu Ringkasan Clickable (Seragam dengan modul keuangan lain) */}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -519,12 +504,6 @@ export default function RiwayatTransaksiContent({
             </form>
 
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <FundViewPicker
-                fund={history.fund}
-                onChange={handleFundViewChange}
-                className="w-full sm:w-auto [&>button]:w-full"
-              />
-
               <SelectPicker
                 value={category}
                 options={filterOptions.categoryList}
@@ -748,11 +727,8 @@ export default function RiwayatTransaksiContent({
 
                       <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
                         <span>{tx.createdAt ? formatFinanceDate(tx.createdAt, true) : '—'}</span>
-                        <span className="flex items-center gap-1.5">
-                          {showPraBadge(tx) && <PraKoperasiBadge />}
-                          <span className="font-mono text-slate-600" title={tx.transactionNumber}>
-                            {refDisplay}
-                          </span>
+                        <span className="font-mono text-slate-600" title={tx.transactionNumber}>
+                          {refDisplay}
                         </span>
                       </div>
                     </button>
@@ -865,7 +841,6 @@ export default function RiwayatTransaksiContent({
                             >
                               {refDisplay}
                             </span>
-                            {showPraBadge(tx) && <PraKoperasiBadge className="ml-1.5 align-middle" />}
                           </td>
 
                           <td className="px-4 py-3 whitespace-nowrap">

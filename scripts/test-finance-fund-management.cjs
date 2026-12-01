@@ -38,7 +38,7 @@ async function main(){
   await assert.rejects(()=>fm.resolveFundManagement(new Date().toISOString(),'NEW_FINANCE'),/tidak valid/);
   assert.throws(()=>fm.isAtOrAfterKoperasiCutover('x','2026-12-01T08:00:00+07:00'),/tidak valid/);
  });
- await test('fund view defaults: everything before cutover, Koperasi only after; explicit choice wins',async()=>{
+ await test('fund view: everything before cutover, locked to Koperasi after',async()=>{
   const now=new Date('2026-12-01T10:00:00+07:00');
   h.db.exec("DELETE FROM app_settings WHERE key='finance_koperasi_effective_at'");
   let scope=await fm.getFundScope(now);
@@ -51,9 +51,13 @@ async function main(){
   scope=await fm.getFundScope(new Date('2026-12-01T12:00:00+07:00'));
   assert.equal(scope.cutoverActive,true);
   assert.equal(fm.resolveFundView(undefined,scope),'KOPERASI');
-  assert.equal(fm.resolveFundView('PRE_KOPERASI',scope),'PRE_KOPERASI');
-  assert.equal(fm.resolveFundView('ALL',scope),'ALL');
+  // Terkunci: total penerimaan lama bukan urusan pengurus Koperasi.
+  assert.equal(fm.resolveFundView('PRE_KOPERASI',scope),'KOPERASI');
+  assert.equal(fm.resolveFundView('ALL',scope),'KOPERASI');
   assert.equal(fm.resolveFundView('bogus',scope),'KOPERASI');
+  const before={cutoverActive:false,effectiveAt:null};
+  assert.equal(fm.resolveFundView('PRE_KOPERASI',before),'PRE_KOPERASI');
+  assert.equal(fm.resolveFundView('bogus',before),'ALL');
  });
  async function seedPayments(){
   h.db.exec(`CREATE TABLE IF NOT EXISTS kelas(id TEXT PRIMARY KEY,nama_kelas TEXT);
@@ -64,27 +68,26 @@ async function main(){
   ins.run('p-pre','PAY-PRE','student',30000,30000,'2026-11-20T03:00:00.000Z','NEW_FINANCE','PRE_KOPERASI');
   ins.run('p-kop','PAY-KOP','student',50000,50000,'2026-12-01T03:00:00.000Z','NEW_FINANCE','KOPERASI');
  }
- await test('receipts report and history hide Pra-Koperasi after cutover but report what was hidden',async()=>{
+ await test('receipts report and history show only Koperasi after cutover, even when Pra-Koperasi is requested',async()=>{
   const {getReceiptsReport}=h.load('lib/finance/reports.ts');
   const {getGlobalTransactionHistory}=h.load('lib/finance/history.ts');
   await seedPayments();
   h.db.exec("DELETE FROM app_settings WHERE key='finance_koperasi_effective_at'");
   let r=await getReceiptsReport({});
-  assert.equal(r.fund.view,'ALL');assert.equal(r.kpi.totalGross,150000);assert.equal(r.fund.hiddenPreKoperasiCount,0);
+  assert.equal(r.fund.view,'ALL');assert.equal(r.kpi.totalGross,150000);
   setCutover('2026-12-01T08:00:00+07:00');
   r=await getReceiptsReport({});
   assert.equal(r.fund.view,'KOPERASI');assert.equal(r.fund.cutoverActive,true);
   assert.equal(r.kpi.totalGross,50000);assert.deepEqual(r.items.map(i=>i.id),['p-kop']);
-  assert.equal(r.fund.hiddenPreKoperasiGross,100000);assert.equal(r.fund.hiddenPreKoperasiCount,2);
+  assert.equal('hiddenPreKoperasiGross' in r.fund,false,'no Pra-Koperasi totals exposed');
   r=await getReceiptsReport({fundManagement:'PRE_KOPERASI'});
-  assert.equal(r.kpi.totalGross,100000);assert.equal(r.fund.hiddenPreKoperasiCount,0);
-  assert.ok(r.items.every(i=>i.fundManagement==='PRE_KOPERASI'));
+  assert.equal(r.fund.view,'KOPERASI');assert.equal(r.kpi.totalGross,50000);assert.equal(r.kpi.preKoperasiGross,0);
+  assert.deepEqual(r.items.map(i=>i.id),['p-kop']);
   let hist=await getGlobalTransactionHistory({});
   assert.equal(hist.fund.view,'KOPERASI');
   assert.deepEqual(hist.items.filter(i=>i.sourceTable==='PAYMENT').map(i=>i.id),['p-kop']);
-  assert.equal(hist.fund.hiddenPreKoperasiGross,100000);
   hist=await getGlobalTransactionHistory({fundManagement:'PRE_KOPERASI'});
-  assert.deepEqual(hist.items.map(i=>i.id).sort(),['p-legacy','p-pre']);
+  assert.deepEqual(hist.items.filter(i=>i.sourceTable==='PAYMENT').map(i=>i.id),['p-kop']);
  });
  console.log(`${count} fund-management tests passed`);
 }

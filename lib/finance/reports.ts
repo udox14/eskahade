@@ -54,9 +54,6 @@ export interface ReportFundInfo {
   view: FundView
   cutoverActive: boolean
   cutoverEffectiveAt: string | null
-  /** Penerimaan Pra-Koperasi (dipegang Bendahara Pesantren) yang tidak ikut ditampilkan. */
-  hiddenPreKoperasiGross: number
-  hiddenPreKoperasiCount: number
 }
 
 // 1. Penerimaan Types
@@ -645,31 +642,15 @@ export async function getReceiptsReport(
     params.push(term, term, term, term, term, term)
   }
 
-  // Pemisahan dana: setelah cutover default hanya Koperasi (lihat resolveFundView).
+  // Pemisahan dana: setelah cutover hanya Koperasi (lihat resolveFundView).
   const fundScope = await getFundScope()
   const fundView = resolveFundView(filters.fundManagement, fundScope)
-  const nonFundWhereSql = conditions.join(' AND ')
-  const nonFundParams = [...params]
   if (fundView !== 'ALL') {
     conditions.push('fp.fund_management = ?')
     params.push(fundView)
   }
 
   const whereSql = conditions.join(' AND ')
-
-  // Penerimaan Pra-Koperasi yang disembunyikan dari tampilan Koperasi, untuk catatan di layar.
-  const hiddenPrePromise = fundView === 'KOPERASI'
-    ? queryOne<{ total: number; n: number }>(
-        `SELECT COALESCE(SUM(fp.gross_amount), 0) AS total, COUNT(*) AS n
-         FROM finance_payments fp
-         LEFT JOIN finance_payment_orders fpo ON fpo.id = fp.order_id
-         JOIN santri s ON s.id = fp.santri_id
-         LEFT JOIN riwayat_pendidikan rp ON rp.santri_id = s.id AND rp.status_riwayat = 'aktif'
-         LEFT JOIN kelas k ON k.id = rp.kelas_id
-         WHERE ${nonFundWhereSql} AND fp.fund_management = 'PRE_KOPERASI'`,
-        nonFundParams
-      )
-    : Promise.resolve(null)
 
   // Total KPI Calculation & Fetch Page Items (Paralel)
   const kpiPromise = queryOne<{
@@ -763,7 +744,7 @@ export async function getReceiptsReport(
     [...params, pageSize, offset]
   )
 
-  const [kpiRow, rows, hiddenPre] = await Promise.all([kpiPromise, rowsPromise, hiddenPrePromise])
+  const [kpiRow, rows] = await Promise.all([kpiPromise, rowsPromise])
 
   const items: ReceiptItemRow[] = rows.map((r) => ({
     id: r.id,
@@ -808,8 +789,6 @@ export async function getReceiptsReport(
       view: fundView,
       cutoverActive: fundScope.cutoverActive,
       cutoverEffectiveAt: fundScope.effectiveAt,
-      hiddenPreKoperasiGross: hiddenPre?.total || 0,
-      hiddenPreKoperasiCount: hiddenPre?.n || 0,
     },
     pagination: {
       currentPage: page,

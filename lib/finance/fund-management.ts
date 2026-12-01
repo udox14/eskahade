@@ -43,8 +43,9 @@ export interface FundScope {
 
 /**
  * Pra-Koperasi = uang yang diterima & dipegang Bendahara Pesantren (modul lama / sebelum cutover).
- * Setelah cutover, layar operasional Koperasi menampilkan dana Koperasi saja secara default
- * supaya petugas tidak mengira uang itu ada di kas mereka atau bisa disalurkan.
+ * Data itu tersambung hanya untuk status bayar/tunggakan per santri. Setelah cutover, laporan
+ * dan riwayat transaksi Koperasi HANYA menampilkan dana Koperasi; total penerimaan lama
+ * bukan urusan pengurus Koperasi dan hanya membingungkan.
  */
 export async function getFundScope(at = new Date()): Promise<FundScope> {
   const effectiveAt = await getKoperasiEffectiveTimestamp()
@@ -52,10 +53,11 @@ export async function getFundScope(at = new Date()): Promise<FundScope> {
   return { cutoverActive: Date.parse(effectiveAt) <= at.getTime(), effectiveAt }
 }
 
-/** Sebelum cutover: default semua. Setelah cutover: default Koperasi; Pra-Koperasi hanya bila diminta. */
+/** Setelah cutover: selalu Koperasi (dikunci, permintaan lain diabaikan). Sebelum cutover: default semua. */
 export function resolveFundView(requested: FundView | undefined | null, scope: FundScope): FundView {
+  if (scope.cutoverActive) return 'KOPERASI'
   if (requested === 'KOPERASI' || requested === 'PRE_KOPERASI' || requested === 'ALL') return requested
-  return scope.cutoverActive ? 'KOPERASI' : 'ALL'
+  return 'ALL'
 }
 
 /**

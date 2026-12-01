@@ -170,12 +170,10 @@ export async function getGlobalTransactionHistory(
     queryParams.push(params.paymentSource)
   }
 
-  // 9. Pemisahan dana (PRE_KOPERASI vs KOPERASI). Setelah cutover default hanya Koperasi:
+  // 9. Pemisahan dana (PRE_KOPERASI vs KOPERASI). Setelah cutover hanya Koperasi:
   //    Pra-Koperasi dipegang Bendahara Pesantren, bukan kas Koperasi (lihat resolveFundView).
   const fundScope = await getFundScope()
   const fundView = resolveFundView(params.fundManagement as FundView | undefined, fundScope)
-  const nonFundWhereSql = whereClauses.join(' AND ')
-  const nonFundParams = [...queryParams]
   if (fundView !== 'ALL') {
     whereClauses.push(`t.fund_management = ?`)
     queryParams.push(fundView)
@@ -420,19 +418,7 @@ export async function getGlobalTransactionHistory(
     [...queryParams, pageSize, offset]
   )
 
-  const hiddenPrePromise = fundView === 'KOPERASI'
-    ? queryOne<{ total: number; n: number }>(
-        `
-        ${baseUnionSql}
-        SELECT COALESCE(SUM(t.amount), 0) AS total, COUNT(*) AS n
-        FROM all_transactions t
-        WHERE ${nonFundWhereSql} AND t.fund_management = 'PRE_KOPERASI'
-        `,
-        nonFundParams
-      )
-    : Promise.resolve(null)
-
-  const [countRow, rows, hiddenPre] = await Promise.all([countPromise, rowsPromise, hiddenPrePromise])
+  const [countRow, rows] = await Promise.all([countPromise, rowsPromise])
   const totalRecords = countRow?.total_count ?? 0
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize))
 
@@ -487,8 +473,6 @@ export async function getGlobalTransactionHistory(
       view: fundView,
       cutoverActive: fundScope.cutoverActive,
       cutoverEffectiveAt: fundScope.effectiveAt,
-      hiddenPreKoperasiGross: hiddenPre?.total ?? 0,
-      hiddenPreKoperasiCount: hiddenPre?.n ?? 0,
     },
   }
 }

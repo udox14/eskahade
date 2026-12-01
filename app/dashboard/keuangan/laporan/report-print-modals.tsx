@@ -110,7 +110,7 @@ export function ReportPrintModals({
         <ReportPrintableView<ReceiptItemRow>
           isOpen={isOpen}
           onClose={onClose}
-          title={receiptsData.fund.view === 'PRE_KOPERASI' ? 'ARSIP PENERIMAAN PRA-KOPERASI' : 'LAPORAN PENERIMAAN KAS & PEMBAYARAN'}
+          title="LAPORAN PENERIMAAN KAS & PEMBAYARAN"
           subtitle="Pondok Pesantren Eskahade — Rekap Penerimaan BRIVA, Transfer Manual & Tunai"
           filterSummary={`Asrama: ${asramaLabel} | Kelas: ${kelasLabel} | Periode: ${periodLabel}${startDate || endDate ? ` | Rentang: ${dateRangeLabel}` : ''}${fundViewSummary(receiptsData.fund)}`}
           kpis={[
