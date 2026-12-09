@@ -201,7 +201,11 @@ export function ClientLayout({ children, userRole, userRoles, userName, avatarUr
         </div>}
 
         {/* MAIN CONTENT */}
-        <main ref={mainRef} className={cn("relative flex-1 overflow-y-auto scroll-smooth scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent", isDashboardHome ? "bg-white" : "bg-slate-50/50 px-4 pb-4 pt-[calc(1rem+var(--sat))] md:px-8 md:pb-8 md:pt-[calc(2rem+var(--sat))]")}>
+        <main ref={mainRef} className={cn("relative flex-1 overflow-y-auto scroll-smooth scrollbar-thin scrollbar-thumb-slate-300 scrollbar-track-transparent", isDashboardHome ? "bg-white" : cn("bg-slate-50/50 px-4 pb-4 md:px-8 md:pb-8",
+          // Floating header (page has its own title): content sits under the status bar,
+          // so it needs the safe-area inset. In-flow header already reserves it via mt-[--sat];
+          // adding it again pushes sticky sub-headers (sticky -top-4/-top-8) down by a status bar.
+          hasPageTitle ? "pt-[calc(1rem+var(--sat))] md:pt-[calc(2rem+var(--sat))]" : "pt-4 md:pt-8"))}>
           <div className={cn("w-full", isDashboardHome ? "min-h-full pb-[calc(60px+var(--sab))] md:pb-0" : "max-w-7xl mx-auto space-y-6 pb-[calc(60px+1rem+var(--sab))] md:pb-4 animate-in fade-in slide-in-from-bottom-4 duration-700 ease-out")}>
             {showSetupReturn ? (
               <div className="no-print sticky top-0 z-30 flex justify-end">
