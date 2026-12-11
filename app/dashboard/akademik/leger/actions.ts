@@ -1,7 +1,7 @@
 'use server'
 
-import { query, execute, batch, generateId } from '@/lib/db'
-import { getCachedMapelList, getCachedTahunAjaranAktif } from '@/lib/cache/master'
+import { query, queryOne, execute, batch, generateId } from '@/lib/db'
+import { getCachedTahunAjaranAktif } from '@/lib/cache/master'
 import { getSession } from '@/lib/auth/session'
 import { getOwnKelasIds } from '@/lib/akademik/guru-access'
 import { actorFromSession, logActivity } from '@/lib/activity-log'
@@ -21,19 +21,147 @@ export async function getTahunAjaranList() {
 // dengan santri >100 tidak kena "too many SQL variables".
 const SQL_VAR_CHUNK = 90
 
+type LegerKitabCol = {
+  id: string
+  kitab_id: number | null
+  mapel_id: number | null
+  nama: string
+  isLegacy?: boolean
+}
+
+function nilaiColKey(kitabId: number | null | undefined, mapelId: number | null | undefined): string | null {
+  if (kitabId != null) return String(kitabId)
+  if (mapelId != null) return `legacy:${mapelId}`
+  return null
+}
+
 async function getNilaiChunked(riwayatIds: string[], semester: number) {
   const out: any[] = []
   for (let i = 0; i < riwayatIds.length; i += SQL_VAR_CHUNK) {
     const part = riwayatIds.slice(i, i + SQL_VAR_CHUNK)
     const ph = part.map(() => '?').join(',')
     const rows = await query<any>(`
-      SELECT riwayat_pendidikan_id, mapel_id, COALESCE(nilai, 0) AS nilai, (nilai IS NOT NULL) AS has_nilai
-      FROM nilai_akademik
-      WHERE riwayat_pendidikan_id IN (${ph}) AND semester = ?
+      SELECT na.riwayat_pendidikan_id, na.kitab_id, na.mapel_id,
+             COALESCE(na.nilai, 0) AS nilai, (na.nilai IS NOT NULL) AS has_nilai,
+             kt.nama_kitab AS kitab_nama, mp.nama AS mapel_nama
+      FROM nilai_akademik na
+      LEFT JOIN kitab kt ON kt.id = na.kitab_id
+      LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, na.mapel_id)
+      WHERE na.riwayat_pendidikan_id IN (${ph}) AND na.semester = ?
     `, [...part, semester])
     out.push(...rows)
   }
   return out
+}
+
+async function getKitabColumnsForKelas(kelasId: string, existingNilaiRows: any[] = []): Promise<LegerKitabCol[]> {
+  const kelas = await queryOne<{
+    marhalah_id: number | null
+    tahun_ajaran_id: number | null
+    marhalah_nama: string | null
+  }>(`
+    SELECT k.marhalah_id, k.tahun_ajaran_id, m.nama AS marhalah_nama
+    FROM kelas k
+    LEFT JOIN marhalah m ON m.id = k.marhalah_id
+    WHERE k.id = ?
+    LIMIT 1
+  `, [kelasId])
+
+  const byKey = new Map<string, LegerKitabCol>()
+  const isMutawassithah = /mutawassithah/i.test(String(kelas?.marhalah_nama || ''))
+
+  let assignedKitab: { id: number; nama_kitab: string; mapel_id: number | null }[] = []
+  if (kelas?.tahun_ajaran_id) {
+    try {
+      assignedKitab = await query<{ id: number; nama_kitab: string; mapel_id: number | null }>(`
+        SELECT DISTINCT kb.id, kb.nama_kitab, kb.mapel_id
+        FROM guru_kitab_assignment a
+        JOIN kitab kb ON kb.id = a.kitab_id
+        WHERE a.tahun_ajaran_id = ? AND a.kelas_id = ? AND a.is_active = 1
+        ORDER BY kb.nama_kitab ASC
+      `, [kelas.tahun_ajaran_id, kelasId])
+    } catch {
+      assignedKitab = []
+    }
+  }
+
+  if (isMutawassithah && assignedKitab.length > 0) {
+    for (const kt of assignedKitab) {
+      byKey.set(String(kt.id), {
+        id: String(kt.id),
+        kitab_id: Number(kt.id),
+        mapel_id: kt.mapel_id != null ? Number(kt.mapel_id) : null,
+        nama: kt.nama_kitab,
+      })
+    }
+  } else {
+    if (kelas?.marhalah_id && kelas?.tahun_ajaran_id) {
+      const marhalahKitab = await query<{ id: number; nama_kitab: string; mapel_id: number | null }>(`
+        SELECT id, nama_kitab, mapel_id
+        FROM kitab
+        WHERE marhalah_id = ? AND tahun_ajaran_id = ?
+        ORDER BY nama_kitab ASC
+      `, [kelas.marhalah_id, kelas.tahun_ajaran_id])
+      for (const kt of marhalahKitab) {
+        byKey.set(String(kt.id), {
+          id: String(kt.id),
+          kitab_id: Number(kt.id),
+          mapel_id: kt.mapel_id != null ? Number(kt.mapel_id) : null,
+          nama: kt.nama_kitab,
+        })
+      }
+    }
+    for (const kt of assignedKitab) {
+      const key = String(kt.id)
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          id: key,
+          kitab_id: Number(kt.id),
+          mapel_id: kt.mapel_id != null ? Number(kt.mapel_id) : null,
+          nama: kt.nama_kitab,
+        })
+      }
+    }
+  }
+
+  // Sertakan kitab atau data historis lama yang sudah punya nilai di kelas ini agar tidak pernah hilang.
+  for (const row of existingNilaiRows) {
+    const key = nilaiColKey(row.kitab_id, row.mapel_id)
+    if (!key || byKey.has(key)) continue
+    if (row.kitab_id != null) {
+      byKey.set(key, {
+        id: key,
+        kitab_id: Number(row.kitab_id),
+        mapel_id: row.mapel_id != null ? Number(row.mapel_id) : null,
+        nama: row.kitab_nama || `Kitab #${row.kitab_id}`,
+      })
+    } else if (row.mapel_id != null) {
+      byKey.set(key, {
+        id: key,
+        kitab_id: null,
+        mapel_id: Number(row.mapel_id),
+        nama: row.mapel_nama || `Arsip #${row.mapel_id}`,
+        isLegacy: true,
+      })
+    }
+  }
+
+  return Array.from(byKey.values()).sort((a, b) => a.nama.localeCompare(b.nama, 'id-ID'))
+}
+
+async function getKitabMapelIdLookup(kitabIds: number[]): Promise<Map<number, number | null>> {
+  const map = new Map<number, number | null>()
+  const unique = Array.from(new Set(kitabIds.filter(id => Number.isInteger(id) && id > 0)))
+  for (let i = 0; i < unique.length; i += SQL_VAR_CHUNK) {
+    const part = unique.slice(i, i + SQL_VAR_CHUNK)
+    const ph = part.map(() => '?').join(',')
+    const rows = await query<{ id: number; mapel_id: number | null }>(
+      `SELECT id, mapel_id FROM kitab WHERE id IN (${ph})`,
+      part
+    )
+    for (const r of rows) map.set(Number(r.id), r.mapel_id != null ? Number(r.mapel_id) : null)
+  }
+  return map
 }
 
 export async function getKelasListForLeger(tahunAjaranId?: number) {
@@ -97,7 +225,7 @@ async function assertRiwayatAccess(riwayatIds: string[]): Promise<boolean> {
   return true
 }
 
-export async function getMapelPeganganForKelas(kelasId: string, tahunAjaranId?: number) {
+export async function getKitabPeganganForKelas(kelasId: string, tahunAjaranId?: number) {
   await ensureGuruKitabSchema()
   const session = await getSession()
   if (!session || !kelasId) return []
@@ -117,45 +245,59 @@ export async function getMapelPeganganForKelas(kelasId: string, tahunAjaranId?: 
       a.guru_id,
       dg.nama_lengkap AS guru_nama,
       a.kitab_id,
-      kb.nama_kitab AS kitab_nama,
-      mp.id AS mapel_id,
-      mp.nama AS mapel_nama
+      kb.nama_kitab AS kitab_nama
     FROM guru_kitab_assignment a
     JOIN kitab kb ON kb.id = a.kitab_id
-    JOIN mapel mp ON mp.id = kb.mapel_id
     JOIN data_guru dg ON dg.id = a.guru_id
     WHERE a.tahun_ajaran_id = ? AND a.kelas_id = ? AND a.is_active = 1
     ORDER BY
       CASE a.sesi WHEN 'shubuh' THEN 0 WHEN 'ashar' THEN 1 ELSE 2 END,
       COALESCE(a.hari_index, -1),
-      mp.nama,
       kb.nama_kitab,
       dg.nama_lengkap
   `, [taId, kelasId])
 
-  const seen = new Set<string>()
-  return rows.filter((row: any) => {
-    const key = `${row.mapel_id}:${row.kitab_id}:${row.guru_id}:${row.sesi}:${row.hari_index ?? 'default'}`
-    if (seen.has(key)) return false
-    seen.add(key)
-    return true
-  }).map((row: any) => ({
-    id: `${row.mapel_id}:${row.kitab_id}:${row.guru_id}:${row.sesi}:${row.hari_index ?? 'default'}`,
-    mapel_id: Number(row.mapel_id),
-    mapel_nama: row.mapel_nama || 'Tanpa Nama',
-    kitab_id: Number(row.kitab_id),
-    kitab_nama: row.kitab_nama || '-',
-    sesi: row.sesi,
-    guru_id: Number(row.guru_id),
-    guru_nama: row.guru_nama || '-',
-    label: `${row.mapel_nama || 'Tanpa Nama'} - ${row.kitab_nama || '-'} - ${row.sesi} / ${row.guru_nama || '-'}`,
+  if (rows.length > 0) {
+    const seen = new Set<string>()
+    return rows.filter((row: any) => {
+      const key = `${row.kitab_id}:${row.guru_id}:${row.sesi}:${row.hari_index ?? 'default'}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    }).map((row: any) => ({
+      id: `${row.kitab_id}:${row.guru_id}:${row.sesi}:${row.hari_index ?? 'default'}`,
+      kitab_id: Number(row.kitab_id),
+      kitab_nama: row.kitab_nama || '-',
+      sesi: row.sesi,
+      guru_id: Number(row.guru_id),
+      guru_nama: row.guru_nama || '-',
+      label: `${row.kitab_nama || '-'} — ${row.sesi} / ${row.guru_nama || '-'}`,
+    }))
+  }
+
+  // Fallback jika Pembagian Kitab Guru belum diatur: tampilkan daftar kitab marhalah kelas ini.
+  const kelas = await queryOne<{ marhalah_id: number | null }>('SELECT marhalah_id FROM kelas WHERE id = ? LIMIT 1', [kelasId])
+  if (!kelas?.marhalah_id) return []
+  const kitabRows = await query<{ id: number; nama_kitab: string }>(`
+    SELECT id, nama_kitab
+    FROM kitab
+    WHERE marhalah_id = ? AND tahun_ajaran_id = ?
+    ORDER BY nama_kitab ASC
+  `, [kelas.marhalah_id, taId])
+
+  return kitabRows.map(k => ({
+    id: `kitab:${k.id}`,
+    kitab_id: Number(k.id),
+    kitab_nama: k.nama_kitab,
+    sesi: '',
+    guru_id: null,
+    guru_nama: '',
+    label: k.nama_kitab,
   }))
 }
 
 export async function getLegerData(kelasId: string, semester: number) {
-  if (!(await assertKelasAccess([kelasId]))) return { mapel: [], siswa: [] }
-  const mapelList = await getCachedMapelList()
-  if (!mapelList.length) return { mapel: [], siswa: [] }
+  if (!(await assertKelasAccess([kelasId]))) return { kitab: [], kitabDiujikan: [], siswa: [] }
 
   const santriList = await query<any>(`
     SELECT rp.id,
@@ -169,34 +311,40 @@ export async function getLegerData(kelasId: string, semester: number) {
     LIMIT 1000
   `, [semester, kelasId])
 
-  if (!santriList.length) return { mapel: mapelList, siswa: [] }
+  if (!santriList.length) {
+    const kitabList = await getKitabColumnsForKelas(kelasId)
+    return { kitab: kitabList, kitabDiujikan: [], siswa: [] }
+  }
 
   const riwayatIds = santriList.map((s: any) => s.id)
   const nilaiList = await getNilaiChunked(riwayatIds, semester)
+  const kitabList = await getKitabColumnsForKelas(kelasId, nilaiList)
 
-  // Lookup O(1) per (riwayat, mapel)
+  if (!kitabList.length) return { kitab: [], kitabDiujikan: [], siswa: [] }
+
+  // Lookup O(1) per (riwayat, kitabKey)
   const nilaiMap = new Map<string, { nilai: number; hasNilai: boolean }>()
+  const kitabDiujikan = new Set<string>()
   nilaiList.forEach((n: any) => {
-    nilaiMap.set(`${n.riwayat_pendidikan_id}:${n.mapel_id}`, {
+    const key = nilaiColKey(n.kitab_id, n.mapel_id)
+    if (!key) return
+    nilaiMap.set(`${n.riwayat_pendidikan_id}:${key}`, {
       nilai: Number(n.nilai) || 0,
       hasNilai: Boolean(n.has_nilai),
     })
+    kitabDiujikan.add(key)
   })
 
-  // Mapel yang DIUJIANKAN di kelas = ada minimal 1 nilai > 0 dari seluruh santri.
-  // Pembagi rata-rata = jumlah mapel ini (bukan per santri). Santri yang tidak
-  // ikut satu mapel => nilai 0, tetap masuk pembagi.
-  const mapelDiujikan = new Set<string>()
-  nilaiList.forEach((n: any) => mapelDiujikan.add(String(n.mapel_id)))
-  const divisor = mapelDiujikan.size
+  // Pembagi rata-rata = jumlah kitab yang sudah punya baris nilai di kelas ini.
+  const divisor = kitabDiujikan.size
 
   const legerSiswa = santriList.map((s: any) => {
-    const nilaiPerMapel: Record<string, number | null> = {}
+    const nilaiPerKitab: Record<string, number | null> = {}
     let jumlah = 0
-    mapelList.forEach((m: any) => {
-      const item = nilaiMap.get(`${s.id}:${m.id}`)
+    kitabList.forEach((k) => {
+      const item = nilaiMap.get(`${s.id}:${k.id}`)
       const v = item?.nilai ?? 0
-      nilaiPerMapel[m.id] = item?.hasNilai ? v : null
+      nilaiPerKitab[k.id] = item?.hasNilai ? v : null
       jumlah += v
     })
     const rata = divisor > 0 ? Number((jumlah / divisor).toFixed(2)) : 0
@@ -205,7 +353,7 @@ export async function getLegerData(kelasId: string, semester: number) {
       riwayat_id: s.id,
       nis: s.nis || '-',
       nama: s.nama_lengkap || 'Tanpa Nama',
-      nilai: nilaiPerMapel,
+      nilai: nilaiPerKitab,
       jumlah,
       rata,
       rank: s.ranking_kelas || '-',
@@ -213,7 +361,7 @@ export async function getLegerData(kelasId: string, semester: number) {
   })
 
   legerSiswa.sort((a: any, b: any) => a.nama.localeCompare(b.nama))
-  return { mapel: mapelList, mapelDiujikan: Array.from(mapelDiujikan), siswa: legerSiswa }
+  return { kitab: kitabList, kitabDiujikan: Array.from(kitabDiujikan), siswa: legerSiswa }
 }
 
 function normalizeNilaiInput(value: unknown): number | null {
@@ -232,15 +380,43 @@ export async function simpanNilaiMatrix(
   if (!data.length) return { error: 'Tidak ada data.' }
   if (!(await assertRiwayatAccess(data.map(r => r.riwayat_id)))) return { error: 'Akses kelas ditolak.' }
 
+  const kitabIds: number[] = []
+  for (const row of data) {
+    for (const colKey of Object.keys(row.nilai || {})) {
+      if (!colKey.startsWith('legacy:')) {
+        const parsed = Number(colKey)
+        if (Number.isInteger(parsed) && parsed > 0) kitabIds.push(parsed)
+      }
+    }
+  }
+  const mapelByKitab = await getKitabMapelIdLookup(kitabIds)
+
   const statements: { sql: string; params?: unknown[] }[] = []
   for (const row of data) {
-    for (const [mapelId, rawValue] of Object.entries(row.nilai || {})) {
-      statements.push({
-        sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, mapel_id, semester, nilai)
-              VALUES (?, ?, ?, ?, ?)
-              ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) DO UPDATE SET nilai = excluded.nilai`,
-        params: [generateId(), row.riwayat_id, Number(mapelId), semester, normalizeNilaiInput(rawValue)],
-      })
+    for (const [colKey, rawValue] of Object.entries(row.nilai || {})) {
+      const normalized = normalizeNilaiInput(rawValue)
+      if (colKey.startsWith('legacy:')) {
+        const legacyMapelId = Number(colKey.slice('legacy:'.length))
+        if (!Number.isInteger(legacyMapelId) || legacyMapelId <= 0) continue
+        statements.push({
+          sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+                VALUES (?, ?, NULL, ?, ?, ?)
+                ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) WHERE kitab_id IS NULL AND mapel_id IS NOT NULL
+                DO UPDATE SET nilai = excluded.nilai`,
+          params: [generateId(), row.riwayat_id, legacyMapelId, semester, normalized],
+        })
+      } else {
+        const kitabId = Number(colKey)
+        if (!Number.isInteger(kitabId) || kitabId <= 0) continue
+        const mapelId = mapelByKitab.get(kitabId) ?? null
+        statements.push({
+          sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(riwayat_pendidikan_id, kitab_id, semester) WHERE kitab_id IS NOT NULL
+                DO UPDATE SET nilai = excluded.nilai, mapel_id = excluded.mapel_id`,
+          params: [generateId(), row.riwayat_id, kitabId, mapelId, semester, normalized],
+        })
+      }
     }
   }
 
@@ -265,17 +441,17 @@ export async function simpanNilaiMatrix(
   return { success: true, count: statements.length }
 }
 
-export async function getDataNilaiPerMapel(kelasId: string, mapelId: number, semester: number) {
+export async function getDataNilaiPerKitab(kelasId: string, kitabId: number, semester: number) {
   if (!(await assertKelasAccess([kelasId]))) return []
   const rows = await query<any>(`
     SELECT rp.id AS riwayat_id, s.nis, s.nama_lengkap, na.nilai, na.id AS nilai_id
     FROM riwayat_pendidikan rp
     JOIN santri s ON s.id = rp.santri_id
     LEFT JOIN nilai_akademik na ON na.riwayat_pendidikan_id = rp.id
-         AND na.mapel_id = ? AND na.semester = ?
+         AND na.kitab_id = ? AND na.semester = ?
     WHERE rp.kelas_id = ? AND rp.status_riwayat = 'aktif' AND s.status_global = 'aktif'
     ORDER BY s.nama_lengkap
-  `, [mapelId, semester, kelasId])
+  `, [kitabId, semester, kelasId])
 
   return rows.map((r: any) => ({
     riwayat_id: r.riwayat_id,
@@ -285,9 +461,9 @@ export async function getDataNilaiPerMapel(kelasId: string, mapelId: number, sem
   }))
 }
 
-export async function simpanNilaiPerMapel(
+export async function simpanNilaiPerKitab(
   semester: number,
-  mapelId: number,
+  kitabId: number,
   data: { riwayat_id: string; nilai: number | string | null | undefined }[]
 ) {
   const session = await getSession()
@@ -295,11 +471,18 @@ export async function simpanNilaiPerMapel(
   if (!data.length) return { error: 'Tidak ada data.' }
   if (!(await assertRiwayatAccess(data.map(item => item.riwayat_id)))) return { error: 'Akses kelas ditolak.' }
 
+  const kitabRow = await queryOne<{ mapel_id: number | null; nama_kitab: string }>(
+    'SELECT mapel_id, nama_kitab FROM kitab WHERE id = ? LIMIT 1',
+    [kitabId]
+  )
+  const mapelId = kitabRow?.mapel_id != null ? Number(kitabRow.mapel_id) : null
+
   await batch(data.map(item => ({
-    sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, mapel_id, semester, nilai)
-          VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) DO UPDATE SET nilai = excluded.nilai`,
-    params: [generateId(), item.riwayat_id, mapelId, semester, normalizeNilaiInput(item.nilai)],
+    sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+          VALUES (?, ?, ?, ?, ?, ?)
+          ON CONFLICT(riwayat_pendidikan_id, kitab_id, semester) WHERE kitab_id IS NOT NULL
+          DO UPDATE SET nilai = excluded.nilai, mapel_id = excluded.mapel_id`,
+    params: [generateId(), item.riwayat_id, kitabId, mapelId, semester, normalizeNilaiInput(item.nilai)],
   })))
 
   await logActivity({
@@ -308,11 +491,11 @@ export async function simpanNilaiPerMapel(
     action: 'update',
     fiturHref: '/dashboard/akademik/leger',
     logKind: 'update',
-    entityType: 'nilai_mapel_batch',
-    entityId: `${mapelId}:${semester}`,
-    entityLabel: `Nilai mapel ${mapelId}`,
-    summary: `Menyimpan nilai mapel untuk ${data.length} santri`,
-    details: { mapel_id: mapelId, semester, total_santri: data.length },
+    entityType: 'nilai_kitab_batch',
+    entityId: `${kitabId}:${semester}`,
+    entityLabel: `Nilai kitab ${kitabRow?.nama_kitab || kitabId}`,
+    summary: `Menyimpan nilai kitab ${kitabRow?.nama_kitab || kitabId} untuk ${data.length} santri`,
+    details: { kitab_id: kitabId, semester, total_santri: data.length },
   })
 
   revalidatePath('/dashboard/akademik/leger')
@@ -458,7 +641,7 @@ export async function simpanNilaiExcelMenyeluruh(
   kelasId: string,
   semester: number,
   dataNilai: any[],
-  listMapel: { id: number; nama: string }[]
+  listKitab: { id: string; kitab_id?: number | null; mapel_id?: number | null; nama: string }[]
 ) {
   const session = await getSession()
   if (!session) return { error: 'Sesi login tidak ditemukan.' }
@@ -467,10 +650,17 @@ export async function simpanNilaiExcelMenyeluruh(
   const mapNisToId = new Map<string, string>()
   dataSantri.forEach((s: any) => mapNisToId.set(String(s.nis).trim(), s.riwayat_id))
 
-  const mapMapel = new Map<string, number>()
-  listMapel.forEach(m => mapMapel.set(m.nama.toUpperCase().trim(), m.id))
+  const mapKitab = new Map<string, { kitabId: number | null; mapelId: number | null }>()
+  listKitab.forEach(k => {
+    const kitabId = k.kitab_id != null ? Number(k.kitab_id) : (!String(k.id).startsWith('legacy:') ? Number(k.id) : null)
+    const mapelId = k.mapel_id != null ? Number(k.mapel_id) : (String(k.id).startsWith('legacy:') ? Number(String(k.id).slice('legacy:'.length)) : null)
+    mapKitab.set(k.nama.toUpperCase().trim(), { kitabId, mapelId })
+  })
+  const mapelLookup = await getKitabMapelIdLookup(
+    Array.from(mapKitab.values()).map(v => v.kitabId).filter((v): v is number => v != null)
+  )
 
-  const toUpsertAkademik: any[] = []
+  const toUpsertAkademik: { riwayatId: string; kitabId: number | null; mapelId: number | null; semester: number; nilai: number | null }[] = []
   const toUpsertAkhlak: any[] = []
   const toUpsertRanking: any[] = []
   const errors: string[] = []
@@ -483,8 +673,16 @@ export async function simpanNilaiExcelMenyeluruh(
 
     Object.keys(row).forEach(key => {
       const namaKolom = key.toUpperCase().trim()
-      const mapelId = mapMapel.get(namaKolom)
-      if (mapelId) toUpsertAkademik.push({ riwayatId, mapelId, semester, nilai: normalizeNilaiInput(row[key]) })
+      const target = mapKitab.get(namaKolom)
+      if (target) {
+        toUpsertAkademik.push({
+          riwayatId,
+          kitabId: target.kitabId,
+          mapelId: target.kitabId != null ? (mapelLookup.get(target.kitabId) ?? target.mapelId) : target.mapelId,
+          semester,
+          nilai: normalizeNilaiInput(row[key]),
+        })
+      }
     })
 
     const hasKepribadian = KEPRIBADIAN_FIELDS.some(f => row[f.label.toUpperCase()] !== undefined || row[f.key] !== undefined)
@@ -508,12 +706,23 @@ export async function simpanNilaiExcelMenyeluruh(
   if (errors.length > 0) return { error: `Ditemukan masalah:\n${errors.slice(0, 5).join('\n')}` }
 
   const statements: { sql: string; params?: unknown[] }[] = []
-  statements.push(...toUpsertAkademik.map(item => ({
-    sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, mapel_id, semester, nilai)
-          VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) DO UPDATE SET nilai = excluded.nilai`,
-    params: [generateId(), item.riwayatId, item.mapelId, item.semester, item.nilai],
-  })))
+  statements.push(...toUpsertAkademik.map(item => (
+    item.kitabId != null
+      ? {
+          sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(riwayat_pendidikan_id, kitab_id, semester) WHERE kitab_id IS NOT NULL
+                DO UPDATE SET nilai = excluded.nilai, mapel_id = excluded.mapel_id`,
+          params: [generateId(), item.riwayatId, item.kitabId, item.mapelId, item.semester, item.nilai],
+        }
+      : {
+          sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+                VALUES (?, ?, NULL, ?, ?, ?)
+                ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) WHERE kitab_id IS NULL AND mapel_id IS NOT NULL
+                DO UPDATE SET nilai = excluded.nilai`,
+          params: [generateId(), item.riwayatId, item.mapelId, item.semester, item.nilai],
+        }
+  )))
   statements.push(...toUpsertAkhlak.map(item => ({
     sql: `INSERT INTO nilai_akhlak (id, riwayat_pendidikan_id, semester, kedisiplinan, kebersihan, kesopanan, ibadah, kemandirian)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -549,7 +758,7 @@ export async function simpanNilaiExcelMenyeluruh(
       nilai_akademik: toUpsertAkademik.length,
       nilai_kepribadian: toUpsertAkhlak.length,
       catatan_wali: toUpsertRanking.length,
-      mapel_count: listMapel.length,
+      kitab_count: listKitab.length,
     },
   })
 
@@ -570,9 +779,9 @@ export async function hitungDanSimpanLeger(
   const { siswa } = leger
   if (!siswa.length) return { error: 'Tidak ada siswa' }
 
-  // Pembagi = jumlah mapel yang sudah punya baris nilai di kelas ini.
+  // Pembagi = jumlah kitab yang sudah punya baris nilai di kelas ini.
   // Nilai NULL/0 tetap dihitung sebagai 0 agar santri tanpa nilai tidak menaikkan rata-rata.
-  const divisor = Array.isArray((leger as any).mapelDiujikan) ? (leger as any).mapelDiujikan.length : 0
+  const divisor = Array.isArray((leger as any).kitabDiujikan) ? (leger as any).kitabDiujikan.length : 0
 
   // Tanpa force: baris yang difinalkan sekpen TIDAK diubah, dan nomor ranking
   // yang dipakai sekpen di-RESERVE supaya santri lain tidak dapat nomor sama

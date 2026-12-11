@@ -134,7 +134,7 @@ function NilaiTable({ page }: { page: Extract<AdministrasiPage, { type: 'form' }
       <thead>
         <tr>
           <IdentityHeaders rows={3} />
-          <th colSpan={32}>MATA PELAJARAN</th>
+          <th colSpan={32}>KITAB</th>
         </tr>
         <tr>{Array.from({ length: 8 }, (_, index) => <th key={index} colSpan={4}>&nbsp;</th>)}</tr>
         <tr>

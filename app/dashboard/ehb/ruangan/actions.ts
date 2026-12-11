@@ -563,11 +563,12 @@ export async function getDataBlankoAbsensi(ruanganId: number, sesiId: number) {
         ORDER BY p.nomor_kursi
     `, [ruanganId, sesi.jam_group])
 
-    // Ambil mapel untuk setiap kelas peserta pada sesi ini
+    // Ambil kitab untuk setiap kelas peserta pada sesi ini
     const jadwalList = await query<any>(`
-        SELECT j.kelas_id, j.tanggal, m.nama as mapel_nama
+        SELECT j.kelas_id, j.tanggal, COALESCE(kt.nama_kitab, m.nama, '-') as kitab_nama
         FROM ehb_jadwal j
-        JOIN mapel m ON m.id = j.mapel_id
+        LEFT JOIN kitab kt ON kt.id = j.kitab_id
+        LEFT JOIN mapel m ON m.id = COALESCE(kt.mapel_id, j.mapel_id)
         WHERE j.sesi_id = ? AND j.kelas_id IN (
             SELECT DISTINCT k.id
             FROM ehb_plotting_santri p
@@ -582,7 +583,7 @@ export async function getDataBlankoAbsensi(ruanganId: number, sesiId: number) {
     const jadwalPerKelas: Record<string, string[]> = {}
     jadwalList.forEach((j: any) => {
         if (!jadwalPerKelas[j.kelas_id]) jadwalPerKelas[j.kelas_id] = []
-        jadwalPerKelas[j.kelas_id].push(j.mapel_nama)
+        jadwalPerKelas[j.kelas_id].push(j.kitab_nama)
     })
 
     const finalPeserta = peserta.map((p: any) => {
@@ -592,15 +593,15 @@ export async function getDataBlankoAbsensi(ruanganId: number, sesiId: number) {
             nama: p.nama_lengkap,
             asrama_kamar: `${(p.asrama||'').substring(0,3).toUpperCase()}/${p.kamar||'-'}`,
             kelas: p.nama_kelas,
-            mapel: jadwalPerKelas[p.kelas_id] || []
+            kitab: jadwalPerKelas[p.kelas_id] || []
         }
     })
 
-    // Cari max mapel count to draw columns
-    let maxMapel = 0
+    // Cari max kitab count to draw columns
+    let maxKitab = 0
     Object.values(jadwalPerKelas).forEach(m => {
-        if (m.length > maxMapel) maxMapel = m.length
+        if (m.length > maxKitab) maxKitab = m.length
     })
 
-    return { ruangan, sesi, peserta: finalPeserta, maxMapel }
+    return { ruangan, sesi, peserta: finalPeserta, maxKitab }
 }

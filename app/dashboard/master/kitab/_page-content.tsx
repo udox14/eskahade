@@ -130,8 +130,8 @@ export default function MasterKitabPage() {
   const downloadTemplate = async () => {
     const XLSX = await import('xlsx')
     const rows = [
-       { "NAMA KITAB": "Jurumiyah", "MARHALAH": "Ibtidaiyyah 1", "MAPEL": "Nahwu" },
-       { "NAMA KITAB": "Kailani", "MARHALAH": "Ibtidaiyyah 1", "MAPEL": "Shorof" }
+       { "NAMA KITAB": "Jurumiyah", "MARHALAH": "Ibtidaiyyah 1", "LABEL RAPOR": "Nahwu" },
+       { "NAMA KITAB": "Kailani", "MARHALAH": "Ibtidaiyyah 1", "LABEL RAPOR": "Sharaf" }
     ]
     const ws = XLSX.utils.json_to_sheet(rows)
     const wb = XLSX.utils.book_new()
@@ -185,7 +185,7 @@ export default function MasterKitabPage() {
       <div className="flex flex-col gap-4 border-b pb-4 md:flex-row md:items-start md:justify-between">
         <DashboardPageHeader
           title="Manajemen Kitab"
-          description="Database kitab kuning per marhalah dan mapel. Harga UPK dikelola di Katalog UPK."
+          description="Database kitab kuning per marhalah. Harga UPK dikelola di Katalog UPK."
           className="flex-1"
         />
         
@@ -251,11 +251,12 @@ export default function MasterKitabPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="text-xs font-bold text-slate-500 uppercase">Mata Pelajaran</label>
-                            <select name="mapel_id" required className="w-full p-2 border border-slate-200 rounded-xl text-sm bg-white">
-                                <option value="">-- Pilih --</option>
+                            <label className="text-xs font-bold text-slate-500 uppercase">Label Rapor (Opsional)</label>
+                            <select name="mapel_id" className="w-full p-2 border border-slate-200 rounded-xl text-sm bg-white">
+                                <option value="">-- Tanpa Label Rapor --</option>
                                 {mapelList.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
                             </select>
+                            <p className="text-[11px] text-slate-400 mt-1">Hanya dipakai sebagai label kolom Mata Pelajaran saat cetak rapor.</p>
                         </div>
                         <button className="w-full bg-emerald-600 text-white py-2 rounded-lg font-bold shadow hover:bg-emerald-700">Simpan</button>
                     </form>
@@ -296,7 +297,10 @@ export default function MasterKitabPage() {
                                     <tr key={k.id} className="hover:bg-slate-50">
                                         <td className="px-4 py-3">
                                             <p className="font-bold text-slate-800">{k.nama_kitab}</p>
-                                            <p className="text-xs text-slate-500">{k.marhalah_nama} • {k.mapel_nama}</p>
+                                            <p className="text-xs text-slate-500">
+                                              {k.marhalah_nama}
+                                              {k.mapel_nama ? <> • <span className="text-slate-400">Label Rapor: {k.mapel_nama}</span></> : null}
+                                            </p>
                                         </td>
                                         <td className="px-4 py-3 text-center">
                                             <div className="flex justify-center gap-1">
@@ -354,14 +358,14 @@ export default function MasterKitabPage() {
                     <div className="max-h-64 overflow-auto border rounded">
                         <table className="w-full text-sm text-left">
                             <thead className="bg-slate-100 sticky top-0">
-                                <tr><th className="p-2">Kitab</th><th className="p-2">Marhalah</th><th className="p-2">Mapel</th></tr>
+                                <tr><th className="p-2">Kitab</th><th className="p-2">Marhalah</th><th className="p-2">Label Rapor</th></tr>
                             </thead>
                             <tbody>
                                 {excelData.map((d,i)=>(
                                     <tr key={i} className="border-b">
                                         <td className="p-2">{d['NAMA KITAB']||d['nama kitab']}</td>
                                         <td className="p-2">{d['MARHALAH']||d['marhalah']}</td>
-                                        <td className="p-2">{d['MAPEL']||d['mapel']}</td>
+                                        <td className="p-2">{d['LABEL RAPOR']||d['label rapor']||d['MAPEL']||d['mapel']||'-'}</td>
                                     </tr>
                                 ))}
                             </tbody>
@@ -431,11 +435,12 @@ export default function MasterKitabPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase">Mata Pelajaran</label>
-                  <select name="mapel_id" defaultValue={editingKitab.mapel_id} required className="w-full p-2 border border-slate-200 rounded-xl text-sm bg-white">
-                    <option value="">-- Pilih --</option>
+                  <label className="text-xs font-bold text-slate-500 uppercase">Label Rapor (Opsional)</label>
+                  <select name="mapel_id" defaultValue={editingKitab.mapel_id ?? ''} className="w-full p-2 border border-slate-200 rounded-xl text-sm bg-white">
+                    <option value="">-- Tanpa Label Rapor --</option>
                     {mapelList.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
                   </select>
+                  <p className="text-[11px] text-slate-400 mt-1">Hanya dipakai sebagai label kolom Mata Pelajaran saat cetak rapor.</p>
                 </div>
               </div>
               <div className="p-5 border-t flex justify-end gap-2">

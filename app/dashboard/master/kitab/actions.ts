@@ -21,6 +21,7 @@ export async function getKitabList(marhalahId?: string, tahunAjaranId?: number) 
 
   let sql = `
     SELECT k.id, k.nama_kitab, k.harga, k.tahun_ajaran_id,
+           k.marhalah_id, k.mapel_id,
            m.nama as marhalah_nama, mp.nama as mapel_nama,
            ta.nama as tahun_ajaran_nama
     FROM kitab k
@@ -35,25 +36,27 @@ export async function getKitabList(marhalahId?: string, tahunAjaranId?: number) 
   if (marhalahId) { conditions.push('k.marhalah_id = ?'); params.push(marhalahId) }
 
   if (conditions.length) sql += ' WHERE ' + conditions.join(' AND ')
-  sql += ' ORDER BY m.urutan, mp.nama, k.nama_kitab'
+  sql += ' ORDER BY m.urutan, k.nama_kitab'
 
   return await query<any>(sql, params)
 }
 
 export async function tambahKitab(formData: FormData): Promise<{ success: boolean } | { error: string }> {
   const session = await getSession()
-  const nama = formData.get('nama_kitab') as string
-  const marhalah = formData.get('marhalah_id') as string
-  const mapel = formData.get('mapel_id') as string
+  const nama = String(formData.get('nama_kitab') ?? '').trim()
+  const marhalah = String(formData.get('marhalah_id') ?? '').trim()
+  const mapelRaw = String(formData.get('mapel_id') ?? '').trim()
+  const mapelId = mapelRaw ? Number(mapelRaw) : null
   const aktif = await getCachedTahunAjaranAktif()
   if (!aktif) return { error: 'Tidak ada tahun ajaran aktif. Aktifkan tahun ajaran terlebih dahulu.' }
+  if (!nama || !marhalah) return { error: 'Nama kitab dan marhalah wajib diisi.' }
 
   const marhalahRow = await queryOne<{ nama: string }>('SELECT nama FROM marhalah WHERE id = ?', [marhalah])
-  const mapelRow = await queryOne<{ nama: string }>('SELECT nama FROM mapel WHERE id = ?', [mapel])
+  const mapelRow = mapelId ? await queryOne<{ nama: string }>('SELECT nama FROM mapel WHERE id = ?', [mapelId]) : null
 
   await query(
     'INSERT INTO kitab (nama_kitab, marhalah_id, mapel_id, tahun_ajaran_id) VALUES (?, ?, ?, ?)',
-    [nama, marhalah, mapel, aktif.id]
+    [nama, marhalah, mapelId, aktif.id]
   )
 
   await logActivity({
@@ -67,7 +70,7 @@ export async function tambahKitab(formData: FormData): Promise<{ success: boolea
     summary: `Menambahkan kitab ${nama}`,
     details: {
       marhalah: marhalahRow?.nama || marhalah,
-      mapel: mapelRow?.nama || mapel,
+      label_rapor: mapelRow?.nama || null,
       tahun_ajaran: aktif.nama,
     },
   })
@@ -78,19 +81,21 @@ export async function tambahKitab(formData: FormData): Promise<{ success: boolea
 
 export async function editKitab(id: string, formData: FormData): Promise<{ success: boolean } | { error: string }> {
   const session = await getSession()
-  const nama = formData.get('nama_kitab') as string
-  const marhalah = formData.get('marhalah_id') as string
-  const mapel = formData.get('mapel_id') as string
+  const nama = String(formData.get('nama_kitab') ?? '').trim()
+  const marhalah = String(formData.get('marhalah_id') ?? '').trim()
+  const mapelRaw = String(formData.get('mapel_id') ?? '').trim()
+  const mapelId = mapelRaw ? Number(mapelRaw) : null
 
   const targetKitab = await queryOne<{ nama_kitab: string }>('SELECT nama_kitab FROM kitab WHERE id = ?', [id])
   if (!targetKitab) return { error: 'Kitab tidak ditemukan.' }
+  if (!nama || !marhalah) return { error: 'Nama kitab dan marhalah wajib diisi.' }
 
   const marhalahRow = await queryOne<{ nama: string }>('SELECT nama FROM marhalah WHERE id = ?', [marhalah])
-  const mapelRow = await queryOne<{ nama: string }>('SELECT nama FROM mapel WHERE id = ?', [mapel])
+  const mapelRow = mapelId ? await queryOne<{ nama: string }>('SELECT nama FROM mapel WHERE id = ?', [mapelId]) : null
 
   await query(
     'UPDATE kitab SET nama_kitab = ?, marhalah_id = ?, mapel_id = ? WHERE id = ?',
-    [nama, marhalah, mapel, id]
+    [nama, marhalah, mapelId, id]
   )
 
   await logActivity({
@@ -105,7 +110,7 @@ export async function editKitab(id: string, formData: FormData): Promise<{ succe
     summary: `Mengubah kitab dari ${targetKitab.nama_kitab} menjadi ${nama}`,
     details: {
       marhalah: marhalahRow?.nama || marhalah,
-      mapel: mapelRow?.nama || mapel,
+      label_rapor: mapelRow?.nama || null,
     },
   })
 
@@ -132,8 +137,19 @@ export async function hapusKitab(id: string): Promise<{ success: boolean } | { e
   )
   if (!targetKitab) return { error: 'Kitab tidak ditemukan.' }
 
-  const used = await queryOne<any>('SELECT id FROM upk_item WHERE kitab_id = ? LIMIT 1', [id])
-  if (used) return { error: 'Kitab ini sudah pernah digunakan di transaksi UPK dan tidak bisa dihapus.' }
+  const [usedUpk, usedGuru, usedNilai, usedHarian, usedEhb, usedSoal] = await Promise.all([
+    queryOne<any>('SELECT id FROM upk_item WHERE kitab_id = ? LIMIT 1', [id]),
+    queryOne<any>('SELECT id FROM guru_kitab_assignment WHERE kitab_id = ? LIMIT 1', [id]),
+    queryOne<any>('SELECT id FROM nilai_akademik WHERE kitab_id = ? LIMIT 1', [id]),
+    queryOne<any>('SELECT id FROM nilai_harian_sesi WHERE kitab_id = ? LIMIT 1', [id]),
+    queryOne<any>('SELECT id FROM ehb_jadwal WHERE kitab_id = ? LIMIT 1', [id]),
+    queryOne<any>('SELECT id FROM ehb_pembuat_soal_scope WHERE kitab_id = ? LIMIT 1', [id]),
+  ])
+  if (usedUpk) return { error: 'Kitab ini sudah pernah digunakan di transaksi UPK dan tidak bisa dihapus.' }
+  if (usedNilai) return { error: 'Kitab ini sudah memiliki data nilai rapor dan tidak bisa dihapus.' }
+  if (usedHarian) return { error: 'Kitab ini sudah memiliki sesi nilai harian dan tidak bisa dihapus.' }
+  if (usedEhb || usedSoal) return { error: 'Kitab ini sudah digunakan pada jadwal atau soal EHB dan tidak bisa dihapus.' }
+  if (usedGuru) return { error: 'Kitab ini masih dipakai di Pembagian Kitab Guru dan tidak bisa dihapus.' }
 
   await query('DELETE FROM kitab WHERE id = ?', [id])
   await logActivity({
@@ -183,21 +199,21 @@ export async function importKitabMassal(dataExcel: any[]): Promise<{ success: bo
   let failCount = 0
 
   for (const row of dataExcel) {
-    const namaKitab = row['NAMA KITAB'] || row['nama kitab']
-    const namaMarhalah = row['MARHALAH'] || row['marhalah']
-    const namaMapel = row['MAPEL'] || row['mapel']
-    if (!namaKitab || !namaMarhalah || !namaMapel) { failCount++; continue }
+    const namaKitab = String(row['NAMA KITAB'] || row['nama kitab'] || '').trim()
+    const namaMarhalah = String(row['MARHALAH'] || row['marhalah'] || '').trim()
+    const namaLabel = String(row['LABEL RAPOR'] || row['label rapor'] || row['MAPEL'] || row['mapel'] || '').trim()
+    if (!namaKitab || !namaMarhalah) { failCount++; continue }
 
-    const marhalahId = mapMarhalah.get(String(namaMarhalah).toLowerCase().trim())
-    const mapelId = mapMapel.get(String(namaMapel).toLowerCase().trim())
+    const marhalahId = mapMarhalah.get(namaMarhalah.toLowerCase())
+    const mapelId = namaLabel ? mapMapel.get(namaLabel.toLowerCase()) ?? null : null
 
-    if (!marhalahId || !mapelId) { failCount++; continue }
+    if (!marhalahId || (namaLabel && !mapelId)) { failCount++; continue }
 
-    const lookupKey = `${String(namaKitab).toLowerCase().trim()}|||${marhalahId}`
+    const lookupKey = `${namaKitab.toLowerCase()}|||${marhalahId}`
     const existingId = existingMap.get(lookupKey)
 
     if (existingId) {
-      // Sudah ada → UPDATE mapel dan harga
+      // Sudah ada → UPDATE label rapor
       toUpdate.push({
         sql: 'UPDATE kitab SET mapel_id = ? WHERE id = ?',
         params: [mapelId, existingId],
@@ -211,7 +227,7 @@ export async function importKitabMassal(dataExcel: any[]): Promise<{ success: bo
     }
   }
 
-  if (toInsert.length === 0 && toUpdate.length === 0) return { error: 'Tidak ada data valid (Cek penulisan Marhalah/Mapel)' }
+  if (toInsert.length === 0 && toUpdate.length === 0) return { error: 'Tidak ada data valid (Cek penulisan Marhalah / Label Rapor)' }
 
   const allStatements = [...toInsert, ...toUpdate]
   await batch(allStatements)

@@ -236,7 +236,7 @@ export default function GuruKitabPageContent() {
           >
             <option value="">Pilih kitab</option>
             {options.map(item => (
-              <option key={item.id} value={item.id}>{item.mapel_nama} - {item.nama_kitab}</option>
+              <option key={item.id} value={item.id}>{item.nama_kitab}</option>
             ))}
           </select>
           <select

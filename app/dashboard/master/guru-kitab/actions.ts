@@ -106,9 +106,9 @@ export async function getGuruKitabSetup(tahunAjaranId?: number | null, marhalahI
         mp.nama AS mapel_nama
       FROM kitab kb
       JOIN marhalah m ON m.id = kb.marhalah_id
-      JOIN mapel mp ON mp.id = kb.mapel_id
+      LEFT JOIN mapel mp ON mp.id = kb.mapel_id
       WHERE kb.tahun_ajaran_id = ?
-      ORDER BY m.urutan, mp.nama, kb.nama_kitab
+      ORDER BY m.urutan, kb.nama_kitab
     `, [tahunId]),
     getGuruKitabAssignments(tahunId, kelasIds),
     getKelasGabunganPengajian(kelasIds),

@@ -154,9 +154,10 @@ export async function simpanNilaiPerMapel(
   }))
 
   await batch(cleanData.map(item => ({
-    sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, mapel_id, semester, nilai)
-          VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) DO UPDATE SET nilai = excluded.nilai`,
+    sql: `INSERT INTO nilai_akademik (id, riwayat_pendidikan_id, kitab_id, mapel_id, semester, nilai)
+          VALUES (?, ?, NULL, ?, ?, ?)
+          ON CONFLICT(riwayat_pendidikan_id, mapel_id, semester) WHERE kitab_id IS NULL AND mapel_id IS NOT NULL
+          DO UPDATE SET nilai = excluded.nilai`,
     params: [generateId(), item.riwayat_id, mapelId, semester, item.nilai],
   })))
 

@@ -124,7 +124,7 @@ export default function IdentityEditor({
             Kelas Diniyah: <span className="font-normal">{selected.kelas_nama || 'Semua Kelas'}</span>
           </p>
           <p className="font-semibold text-slate-900">
-            Kitab / Pelajaran: <span className="font-normal">{contextBooks(selected)}</span>
+            Kitab: <span className="font-normal">{contextBooks(selected)}</span>
           </p>
           <p className="font-semibold text-slate-900">
             Waktu Sesi: <span className="font-normal">{selected.sesi}</span>

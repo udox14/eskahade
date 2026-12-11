@@ -289,7 +289,7 @@ export default forwardRef<
             <td className="meta-val font-semibold">{i.identity.kelas_nama}</td>
           </tr>
           <tr>
-            <td className="meta-label">Kitab / Pelajaran</td>
+            <td className="meta-label">Kitab</td>
             <td className="meta-val">{contextBooks(i.identity)}</td>
             <td className="meta-label">Waktu Pengajian</td>
             <td className="meta-val">{contextTime(i.identity)}</td>

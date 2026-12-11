@@ -259,6 +259,8 @@ async function ensureKeuanganSchemaOnce() {
       jenis          TEXT NOT NULL,
       guru_id        INTEGER REFERENCES data_guru(id),
       nama           TEXT NOT NULL,
+      kitab_id       INTEGER REFERENCES kitab(id),
+      kitab_nama     TEXT,
       mapel_id       INTEGER REFERENCES mapel(id),
       mapel_nama     TEXT,
       qty            REAL NOT NULL DEFAULT 0,
@@ -313,17 +315,27 @@ async function ensureKeuanganSchemaOnce() {
       scope_nama     TEXT NOT NULL,
       marhalah_id    INTEGER REFERENCES marhalah(id),
       kelas_id       TEXT REFERENCES kelas(id),
-      mapel_id       INTEGER NOT NULL REFERENCES mapel(id),
+      kitab_id       INTEGER REFERENCES kitab(id),
+      mapel_id       INTEGER REFERENCES mapel(id),
       guru_id        INTEGER REFERENCES data_guru(id),
       nama_guru      TEXT,
       created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at     TEXT,
-      UNIQUE(ehb_event_id, scope_type, scope_id, mapel_id)
+      updated_at     TEXT
     )
   `)
   await execute(`
     CREATE INDEX IF NOT EXISTS idx_ehb_pembuat_soal_scope_event
     ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, guru_id)
+  `)
+  await execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ehb_pembuat_soal_scope_kitab
+    ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, scope_id, kitab_id)
+    WHERE kitab_id IS NOT NULL
+  `)
+  await execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ehb_pembuat_soal_scope_legacy
+    ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, scope_id, mapel_id)
+    WHERE kitab_id IS NULL AND mapel_id IS NOT NULL
   `)
   await execute(`
     CREATE TABLE IF NOT EXISTS ehb_absensi_pengawas (
@@ -365,6 +377,12 @@ async function ensureKeuanganSchemaOnce() {
   } catch {}
   try {
     await execute(`ALTER TABLE ehb_honor_manual ADD COLUMN mapel_nama TEXT`)
+  } catch {}
+  try {
+    await execute(`ALTER TABLE ehb_honor_manual ADD COLUMN kitab_id INTEGER REFERENCES kitab(id)`)
+  } catch {}
+  try {
+    await execute(`ALTER TABLE ehb_honor_manual ADD COLUMN kitab_nama TEXT`)
   } catch {}
   await execute(`
     INSERT OR IGNORE INTO fitur_akses (group_name, title, href, icon, roles, is_active, urutan)
@@ -495,13 +513,15 @@ async function getRabAutoBasis(eventId: number): Promise<RabAutoBasis> {
   const [pemeriksaan, raporRow, sesiRow, panitiaRow, pengawasRow, soalRow, pemeriksaanResolved] = await Promise.all([
     query<PemeriksaanBasis>(`
       WITH ${ehbParticipantsCte}, exam_packages AS (
-        SELECT DISTINCT kelas_id, mapel_id FROM ehb_jadwal WHERE ehb_event_id = ?
+        SELECT DISTINCT kelas_id, COALESCE('k:' || kitab_id, 'm:' || mapel_id) AS item_key
+        FROM ehb_jadwal
+        WHERE ehb_event_id = ?
       )
       SELECT
         m.id as marhalah_id,
         COALESCE(m.nama, 'Tanpa Marhalah') as marhalah_nama,
         COUNT(DISTINCT p.santri_id) as jumlah_santri,
-        COUNT(DISTINCT j.mapel_id) as jumlah_mapel,
+        COUNT(DISTINCT j.item_key) as jumlah_mapel,
         COUNT(*) as jumlah_hasil
       FROM ehb_participants p
       JOIN kelas k ON k.id = p.kelas_id
@@ -542,7 +562,7 @@ async function getRabAutoBasis(eventId: number): Promise<RabAutoBasis> {
         SELECT DISTINCT
           CASE WHEN m.nama LIKE '%Mutawassithah%' THEN 'kelas' ELSE 'marhalah' END as scope_type,
           CASE WHEN m.nama LIKE '%Mutawassithah%' THEN k.id ELSE CAST(m.id AS TEXT) END as scope_id,
-          j.mapel_id
+          COALESCE('k:' || j.kitab_id, 'm:' || j.mapel_id) AS item_key
         FROM ehb_jadwal j
         JOIN kelas k ON k.id = j.kelas_id
         JOIN marhalah m ON m.id = k.marhalah_id
@@ -557,7 +577,8 @@ async function getRabAutoBasis(eventId: number): Promise<RabAutoBasis> {
   const countedPackages = new Set<string>()
   let totalPemeriksaan = totalHasilUjian
   for (const item of pemeriksaanResolved) {
-    const key = `${item.kelas_id}|${item.mapel_id}`
+    const itemKey = item.kitab_id != null ? `k:${item.kitab_id}` : `m:${item.mapel_id}`
+    const key = `${item.kelas_id}|${itemKey}`
     if (countedPackages.has(key)) totalPemeriksaan += item.jumlah_santri
     countedPackages.add(key)
   }
@@ -850,24 +871,24 @@ export async function getGuruOptionsForHonor() {
   `)
 }
 
-export async function getMapelEhbOptions(eventId: number) {
+export async function getKitabEhbOptions(eventId: number) {
   await ensureKeuanganSchema()
   return query<MapelEhbOption>(`
-    SELECT DISTINCT mp.id, mp.nama
+    SELECT DISTINCT kt.id, kt.nama_kitab AS nama
     FROM ehb_jadwal j
-    JOIN mapel mp ON mp.id = j.mapel_id
+    JOIN kitab kt ON kt.id = j.kitab_id
     WHERE j.ehb_event_id = ?
-    ORDER BY mp.nama
+    ORDER BY kt.nama_kitab
   `, [eventId])
 }
 
 export async function getPembuatanSoalManual(eventId: number) {
   await ensureKeuanganSchema()
-  const rows = await query<{ id: number; guru_id: number | null; nama: string; mapel_id: number | null; mapel_nama: string | null; qty: number; keterangan: string | null }>(`
-    SELECT id, guru_id, nama, mapel_id, mapel_nama, qty, keterangan
+  const rows = await query<{ id: number; guru_id: number | null; nama: string; kitab_id: number | null; kitab_nama: string | null; mapel_id: number | null; mapel_nama: string | null; qty: number; keterangan: string | null }>(`
+    SELECT id, guru_id, nama, kitab_id, COALESCE(kitab_nama, mapel_nama) AS kitab_nama, mapel_id, mapel_nama, qty, keterangan
     FROM ehb_honor_manual
     WHERE ehb_event_id = ? AND jenis = 'pembuatan_soal'
-    ORDER BY nama, mapel_nama
+    ORDER BY nama, COALESCE(kitab_nama, mapel_nama)
   `, [eventId])
 
   if (rows.length > 0) return rows
@@ -875,7 +896,7 @@ export async function getPembuatanSoalManual(eventId: number) {
   return []
 }
 
-export async function savePembuatanSoalManual(eventId: number, rows: { guru_id?: number | null; nama: string; mapel_id?: number | null; mapel_nama?: string | null; qty: number; keterangan?: string | null }[]) {
+export async function savePembuatanSoalManual(eventId: number, rows: { guru_id?: number | null; nama: string; kitab_id?: number | null; kitab_nama?: string | null; mapel_id?: number | null; mapel_nama?: string | null; qty: number; keterangan?: string | null }[]) {
   const session = await getSession()
   if (!session) return { error: 'Unauthorized' }
   await ensureKeuanganSchema()
@@ -884,21 +905,23 @@ export async function savePembuatanSoalManual(eventId: number, rows: { guru_id?:
     .map(row => ({
       guru_id: row.guru_id ?? null,
       nama: row.nama.trim(),
+      kitab_id: row.kitab_id ?? null,
+      kitab_nama: row.kitab_nama?.trim() || null,
       mapel_id: row.mapel_id ?? null,
       mapel_nama: row.mapel_nama?.trim() || null,
       qty: Number(row.qty || 0),
       keterangan: row.keterangan?.trim() || null,
     }))
-    .filter(row => row.nama && row.mapel_id && row.qty > 0)
+    .filter(row => row.nama && (row.kitab_id || row.mapel_id) && row.qty > 0)
 
   await execute(`DELETE FROM ehb_honor_manual WHERE ehb_event_id = ? AND jenis = 'pembuatan_soal'`, [eventId])
   if (cleanRows.length > 0) {
     await batch(cleanRows.map(row => ({
       sql: `
-        INSERT INTO ehb_honor_manual (ehb_event_id, jenis, guru_id, nama, mapel_id, mapel_nama, qty, keterangan)
-        VALUES (?, 'pembuatan_soal', ?, ?, ?, ?, ?, ?)
+        INSERT INTO ehb_honor_manual (ehb_event_id, jenis, guru_id, nama, kitab_id, kitab_nama, mapel_id, mapel_nama, qty, keterangan)
+        VALUES (?, 'pembuatan_soal', ?, ?, ?, ?, ?, ?, ?, ?)
       `,
-      params: [eventId, row.guru_id, row.nama, row.mapel_id, row.mapel_nama, row.qty, row.keterangan],
+      params: [eventId, row.guru_id, row.nama, row.kitab_id, row.kitab_nama, row.mapel_id, row.mapel_nama, row.qty, row.keterangan],
     })))
   }
 
@@ -940,9 +963,10 @@ async function getHonorItems(eventId: number, tarif: HonorTarif): Promise<HonorI
         ps.guru_id,
         COALESCE(dg.nama_lengkap, ps.nama_guru, 'Pembuat soal belum diatur') as nama,
         COUNT(*) as qty,
-        GROUP_CONCAT(ps.scope_nama || ' - ' || mp.nama, ', ') as detail
+        GROUP_CONCAT(ps.scope_nama || ' - ' || COALESCE(kt.nama_kitab, mp.nama, '-'), ', ') as detail
       FROM ehb_pembuat_soal_scope ps
-      JOIN mapel mp ON mp.id = ps.mapel_id
+      LEFT JOIN kitab kt ON kt.id = ps.kitab_id
+      LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, ps.mapel_id)
       LEFT JOIN data_guru dg ON dg.id = ps.guru_id
       WHERE ps.ehb_event_id = ? AND (ps.guru_id IS NOT NULL OR COALESCE(ps.nama_guru, '') <> '')
       GROUP BY ps.guru_id, dg.nama_lengkap, ps.nama_guru
@@ -1086,7 +1110,7 @@ async function getHonorItems(eventId: number, tarif: HonorTarif): Promise<HonorI
   for (const row of pemeriksaanResolvedRows) {
     const qty = Number(row.jumlah_santri || 0)
     if (qty <= 0) continue
-    const packageKey = `${row.kelas_id}|${row.mapel_id}|${row.guru_id}`
+    const packageKey = `${row.kelas_id}|${row.kitab_id}|${row.guru_id}`
     if (pemeriksaanPackages.has(packageKey)) continue
     pemeriksaanPackages.add(packageKey)
     if (!pemeriksaanMap.has(row.guru_id)) {
@@ -1106,7 +1130,7 @@ async function getHonorItems(eventId: number, tarif: HonorTarif): Promise<HonorI
     const item = pemeriksaanMap.get(row.guru_id)!
     item.qty += qty
     item.total = item.qty * item.tarif
-    item.details.push(`${row.nama_kelas} ${row.sesi}: ${row.jumlah_santri} x 1 (${row.mapel_nama} - ${row.kitab_nama})`)
+    item.details.push(`${row.nama_kelas} ${row.sesi}: ${row.jumlah_santri} x 1 (${row.kitab_nama})`)
   }
   const pemeriksaanItems = Array.from(pemeriksaanMap.values()).map(({ details, ...item }) => ({
     ...item,

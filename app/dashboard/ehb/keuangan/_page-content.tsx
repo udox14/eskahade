@@ -198,7 +198,7 @@ function systemRabRows(basis: RabAutoBasis): RabItemInput[] {
       nama_barang: 'Insentif Pembuatan Soal',
       qty: basis.pembuatanSoal,
       harga: 0,
-      keterangan: 'Qty sistem dihitung dari jumlah paket kelas-mapel pada jadwal EHB.',
+      keterangan: 'Qty sistem dihitung dari jumlah paket kelas-kitab pada jadwal EHB.',
       is_system: 1,
       system_key: 'honor_pembuatan_soal',
       urutan: 1,
@@ -2112,7 +2112,7 @@ export default function KeuanganEhbPageContent({ activeTab = 'rab', cacheScope }
               <p className="text-sm text-slate-500">Rekap per penerima dalam format tabel ringkas.</p>
               {honorSetup && !honorSetup.hasClasses && <p className="mt-1 text-sm text-amber-800">Atur kelas peserta di Jadwal EHB untuk menghitung honor rapor dan pemeriksaan.</p>}
               {honorSetup?.hasClasses && !honorSetup.hasSchedule ? (
-                <p className="mt-1 text-sm text-amber-800">Atur jadwal mapel EHB untuk menghitung honor pemeriksaan.</p>
+                <p className="mt-1 text-sm text-amber-800">Atur jadwal kitab EHB untuk menghitung honor pemeriksaan.</p>
               ) : null}
             </div>
             <div className="overflow-x-auto">
@@ -2174,7 +2174,7 @@ export default function KeuanganEhbPageContent({ activeTab = 'rab', cacheScope }
                       <div>
                         <p className="font-bold text-indigo-950">Sumber hitungan aktif</p>
                         <p className="mt-1 text-sm text-indigo-800">
-                          Sistem membaca jadwal EHB, sesi, tanggal, kelas, mapel, lalu mencocokkan guru dari fitur Pembagian Kitab Guru. Override harian dan kelas gabungan ikut terbaca dari data tersebut.
+                          Sistem membaca jadwal EHB, sesi, tanggal, kelas, kitab, lalu mencocokkan guru dari fitur Pembagian Kitab Guru. Override harian dan kelas gabungan ikut terbaca dari data tersebut.
                         </p>
                         <Link href="/dashboard/master/guru-kitab" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">
                           <BookOpen className="h-4 w-4" />
@@ -2538,7 +2538,7 @@ export default function KeuanganEhbPageContent({ activeTab = 'rab', cacheScope }
               )}
               {basis?.jumlahKelasPeserta === 0 && <p className="text-sm text-amber-800">Atur kelas peserta di Jadwal EHB untuk menghitung QTY.</p>}
               {basis && basis.jumlahKelasPeserta > 0 && basis.totalSesiEhb === 0 && (
-                <p className="text-sm text-amber-800">Atur jadwal mapel EHB untuk menghitung QTY berdasarkan ujian.</p>
+                <p className="text-sm text-amber-800">Atur jadwal kitab EHB untuk menghitung QTY berdasarkan ujian.</p>
               )}
             </div>
             <div className="flex flex-wrap gap-2">

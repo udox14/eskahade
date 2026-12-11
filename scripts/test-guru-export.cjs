@@ -27,6 +27,7 @@ db.exec(`
  CREATE TABLE tahun_ajaran(id INTEGER PRIMARY KEY,nama TEXT,is_active INTEGER);
  CREATE TABLE marhalah(id INTEGER PRIMARY KEY,nama TEXT);
  CREATE TABLE mapel(id INTEGER PRIMARY KEY,nama TEXT);
+ CREATE TABLE kitab(id INTEGER PRIMARY KEY,mapel_id INTEGER REFERENCES mapel(id),marhalah_id INTEGER,tahun_ajaran_id INTEGER,nama_kitab TEXT NOT NULL);
  CREATE TABLE data_guru(id INTEGER PRIMARY KEY,nama_lengkap TEXT);
  CREATE TABLE fitur_akses(group_name TEXT,title TEXT,href TEXT UNIQUE,icon TEXT,roles TEXT,is_active INTEGER,urutan INTEGER,is_bottomnav INTEGER,bottomnav_urutan INTEGER);
  INSERT INTO users VALUES('u');
@@ -36,13 +37,15 @@ db.exec(`
  INSERT INTO santri VALUES('s1','00123','=SUM(1,2)','Asrama A','01','aktif'),('s2','00002','Santri Dua',NULL,NULL,'aktif'),('s3','003','Arsip',NULL,NULL,'arsip');
  INSERT INTO riwayat_pendidikan VALUES('r1','s1','k1','aktif'),('r2','s2','k1','aktif'),('r3','s3','k1','aktif'),('old-r1','s1','other','selesai');
  INSERT INTO mapel VALUES(1,'Fiqih'),(2,'Nahwu'),(3,'Luar');
+ INSERT INTO kitab VALUES(10,1,2,1,'Safinatun Najah'),(20,2,2,1,'Jurumiyah'),(30,3,1,1,'Kitab Luar');
  INSERT INTO data_guru VALUES(1,'Guru');
 `)
 for (const name of ['0076_guru_nilai_harian_hafalan.sql', '0077_hafalan_paket_marhalah.sql', '0078_hafalan_progress_santri_scope.sql', '0079_hafalan_blok_ref.sql', '0080_hafalan_progress_highlight.sql']) db.exec(fs.readFileSync(path.join(root, 'migrations', name), 'utf8'))
+db.exec(`ALTER TABLE nilai_harian_sesi ADD COLUMN kitab_id INTEGER REFERENCES kitab(id);`)
 db.exec(`
- INSERT INTO nilai_harian_sesi(id,kelas_id,mapel_id,guru_id,tanggal,nama_sesi,kkm) VALUES
- ('a','k1',1,1,'2026-10-01','Sesi A',70),('b','k1',1,1,'2026-10-02','Sesi B',90),
- ('c','k1',2,1,'2026-10-03','Sesi C',60),('x','other',3,1,'2026-10-04','Rahasia',50);
+ INSERT INTO nilai_harian_sesi(id,kelas_id,kitab_id,mapel_id,guru_id,tanggal,nama_sesi,kkm) VALUES
+ ('a','k1',10,1,1,'2026-10-01','Sesi A',70),('b','k1',10,1,1,'2026-10-02','Sesi B',90),
+ ('c','k1',20,2,1,'2026-10-03','Sesi C',60),('x','other',30,3,1,'2026-10-04','Rahasia',50);
  INSERT INTO nilai_harian_detail(id,sesi_id,riwayat_pendidikan_id,nilai) VALUES
  ('d1','a','r1',0),('d2','b','r1',80),('d3','c','r1',70),('d4','a','r2',100),('dx','x','r1',99);
  INSERT INTO hafalan_paket(id,jenis,nama,is_active) VALUES(1,'quran','Saat ini',1),(2,'quran','Lama',1),(3,'jurumiyah','Jurumiyah',1),(4,'hadits','Nonaktif',0),(5,'amtsilah','Amtsilah',1);
@@ -114,26 +117,26 @@ function mount(props, api) {
 }
 async function run() {
  const options = await actions.getGuruExportOptions('nilai', 'k1')
- assert.equal(options.data.mapel.length, 2); assert.equal(options.data.sesi.length, 3)
+ assert.equal(options.data.kitab.length, 2); assert.equal(options.data.sesi.length, 3)
  const all = await actions.getGuruExportData(request('semua'))
- assert.ok(all.ok); assert.deepEqual(Array.from(all.data.sheets,s=>s.name), ['Gabungan','Fiqih','Nahwu'])
+ assert.ok(all.ok); assert.deepEqual(Array.from(all.data.sheets,s=>s.name), ['Gabungan','Jurumiyah','Safinatun Najah'])
  assert.ok(all.data.sheets.every(s=>s.rows.length===2))
- const fiqih = rows(all.data.sheets[1])[0]
- assert.equal(fiqih['Rata-rata'], 40); assert.equal(fiqih['Sesi A (2026-10-01)'],0); assert.equal(fiqih['Sesi B (2026-10-02)'],80)
- assert.equal(rows(all.data.sheets[2])[1]['Sesi C (2026-10-03)'],null)
+ const safinah = rows(all.data.sheets[2])[0]
+ assert.equal(safinah['Rata-rata'], 40); assert.equal(safinah['Sesi A (2026-10-01)'],0); assert.equal(safinah['Sesi B (2026-10-02)'],80)
+ assert.equal(rows(all.data.sheets[1])[1]['Sesi C (2026-10-03)'],null)
  const combined = rows(all.data.sheets[0])[0]
- assert.equal(combined['Fiqih · Sesi A (2026-10-01)'],0); assert.equal(combined['Nahwu · Sesi C (2026-10-03)'],70)
+ assert.equal(combined['Safinatun Najah · Sesi A (2026-10-01)'],0); assert.equal(combined['Jurumiyah · Sesi C (2026-10-03)'],70)
  assert.equal(combined['Rata-rata'],50)
- const perMapel = await actions.getGuruExportData(request('mapel', { mapelIds: [1] }))
- assert.ok(perMapel.ok); assert.equal(perMapel.data.sheets.length,1)
- const multiMapel = await actions.getGuruExportData(request('mapel', { mapelIds: [2,1,1] }))
- assert.deepEqual(Array.from(multiMapel.data.sheets,s=>s.name),['Gabungan','Fiqih','Nahwu'])
+ const perKitab = await actions.getGuruExportData(request('kitab', { kitabIds: [10] }))
+ assert.ok(perKitab.ok); assert.equal(perKitab.data.sheets.length,1)
+ const multiKitab = await actions.getGuruExportData(request('kitab', { kitabIds: [20,10,10] }))
+ assert.deepEqual(Array.from(multiKitab.data.sheets,s=>s.name),['Gabungan','Jurumiyah','Safinatun Najah'])
  const perSesi = await actions.getGuruExportData(request('sesi', { sesiIds: ['a'] }))
  assert.ok(perSesi.ok); assert.equal(perSesi.data.sheets.length,1); assert.equal(perSesi.data.sheets[0].rows.length,2)
  const multiSesi = await actions.getGuruExportData(request('sesi', { sesiIds:['c','a','a'] }))
- assert.deepEqual(Array.from(multiSesi.data.sheets,s=>s.name), ['Gabungan','Fiqih - Sesi A','Nahwu - Sesi C'])
+ assert.deepEqual(Array.from(multiSesi.data.sheets,s=>s.name), ['Gabungan','Jurumiyah - Sesi C','Safinatun Najah - Sesi A'])
  assert.equal(multiSesi.data.sheets[0].headers.length,8)
- for (const req of [request('sesi',{sesiIds:['a','x']}), request('sesi',{sesiIds:[]}),request('sesi',{sesiIds:'a'}),request('mapel',{mapelIds:[1,3]}), request('mapel',{mapelIds:[]}),request('mapel',{mapelIds:['1']}), request('invalid')]) assert.equal((await actions.getGuruExportData(req)).ok, false)
+ for (const req of [request('sesi',{sesiIds:['a','x']}), request('sesi',{sesiIds:[]}),request('sesi',{sesiIds:'a'}),request('kitab',{kitabIds:[10,30]}), request('kitab',{kitabIds:[]}),request('kitab',{kitabIds:['10']}), request('invalid')]) assert.equal((await actions.getGuruExportData(req)).ok, false)
  const hfOptions = await actions.getGuruExportOptions('hafalan','k1')
  assert.equal(hfOptions.data.jenis.length, 3)
  const hf = await actions.getGuruExportData({ module: 'hafalan', kelasId: 'k1', scope: 'semua' })
@@ -191,7 +194,7 @@ async function run() {
  db.exec('BEGIN')
  try {
   const ids=Array.from({length:95},(_,i)=>`bulk-${i}`)
-  const insert=db.prepare("INSERT INTO nilai_harian_sesi(id,kelas_id,mapel_id,guru_id,tanggal,nama_sesi,kkm) VALUES(?,'k1',1,1,'2026-10-05','Ulangan',70)")
+  const insert=db.prepare("INSERT INTO nilai_harian_sesi(id,kelas_id,kitab_id,mapel_id,guru_id,tanggal,nama_sesi,kkm) VALUES(?,'k1',10,1,1,'2026-10-05','Ulangan',70)")
   ids.forEach(id=>insert.run(id))
   db.prepare("INSERT INTO nilai_harian_detail(id,sesi_id,riwayat_pendidikan_id,nilai) VALUES('bulk-score',?,'r1',88)").run(ids[94])
   const many=await actions.getGuruExportData(request('sesi',{sesiIds:ids}))
@@ -204,7 +207,7 @@ async function run() {
 
  let blocked = false, calls = 0, closed = 0
  const waiting = deferred()
- const props = { module:'nilai',kelasId:'k1',kelasNama:'Kelas 01',tahunAjaran:'2026/2027',mapelId:1,sesiId:'a',getBlocked:() => blocked,onClose:() => closed++ }
+ const props = { module:'nilai',kelasId:'k1',kelasNama:'Kelas 01',tahunAjaran:'2026/2027',kitabId:10,sesiId:'a',getBlocked:() => blocked,onClose:() => closed++ }
  const client = mount(props, { getGuruExportOptions:async () => options, getGuruExportData:async () => { calls++; return waiting.promise } })
  await flush()
  assert.ok(!client.loaded.includes('@/lib/akademik/guru-export-workbook'))
@@ -234,8 +237,8 @@ async function run() {
  await retryDownload.props.onClick(); assert.ok(nodes(retry.render()).some(n => n.props?.role === 'alert' && n.props.children === 'Data kosong'))
  retry.cleanup()
  for (const [defaults, expected] of [
-  [{ module:'nilai',mapelId:null,sesiId:null },'semua'],
-  [{ module:'nilai',mapelId:1,sesiId:null },'mapel'],
+  [{ module:'nilai',kitabId:null,sesiId:null },'semua'],
+  [{ module:'nilai',kitabId:10,sesiId:null },'kitab'],
   [{ module:'hafalan',jenis:'jurumiyah' },'jenis'],
   [{ module:'hafalan',jenis:null },'semua'],
  ]) {
@@ -244,14 +247,14 @@ async function run() {
   assert.equal(nodes(modal.render()).find(n => n.type === 'select').props.value, expected)
   modal.cleanup()
  }
- for (const mode of ['mapel','sesi']) {
+ for (const mode of ['kitab','sesi']) {
   let exported
   const modal=mount({...props,sesiId:mode==='sesi'?'a':null},{getGuruExportOptions:async()=>options,getGuruExportData:async req=>{exported=req;return perSesi}})
   await flush()
   const checkboxes=nodes(modal.render()).filter(n=>n.type==='input'&&n.props.type==='checkbox')
-  checkboxes[mode==='mapel'?1:2].props.onChange({target:{checked:true}})
+  checkboxes[mode==='kitab'?0:0].props.onChange({target:{checked:true}})
   await nodes(modal.render()).find(n=>n.type==='button'&&n.props.children?.includes?.('Unduh Excel')).props.onClick()
-  assert.deepEqual(Array.from(mode==='mapel'?exported.mapelIds:exported.sesiIds),mode==='mapel'?[1,2]:['a','c'])
+  assert.deepEqual(Array.from(mode==='kitab'?exported.kitabIds:exported.sesiIds),mode==='kitab'?[10,20]:['a','c'])
   modal.cleanup()
  }
  console.log('PASS: modal defaults, blocked saves, duplicate clicks, cancelled download, option retry and export failure')

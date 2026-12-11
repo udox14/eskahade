@@ -1,7 +1,7 @@
 export type ExportModule = 'nilai' | 'hafalan'
 export type ExportRequest =
   | { module: 'nilai'; kelasId: string; scope: 'semua' }
-  | { module: 'nilai'; kelasId: string; scope: 'mapel'; mapelIds: number[] }
+  | { module: 'nilai'; kelasId: string; scope: 'kitab'; kitabIds: number[] }
   | { module: 'nilai'; kelasId: string; scope: 'sesi'; sesiIds: string[] }
   | { module: 'hafalan'; kelasId: string; scope: 'semua' }
   | { module: 'hafalan'; kelasId: string; scope: 'jenis'; jenis: string }
@@ -14,8 +14,8 @@ export type ExportDocument = {
 }
 export type ExportResult<T> = { ok: true; data: T } | { ok: false; error: string }
 export type ExportOptions = {
-  mapel: { id: number; nama: string }[]
-  sesi: { id: string; mapel_id: number; nama_sesi: string; tanggal: string }[]
+  kitab: { id: number; nama: string }[]
+  sesi: { id: string; kitab_id: number; nama_sesi: string; tanggal: string }[]
   jenis: { key: string; label: string }[]
 }
 export type ExportSantri = {
@@ -23,7 +23,7 @@ export type ExportSantri = {
   asrama: string | null; kamar: string | null
 }
 export type ExportSesi = {
-  id: string; mapel_id: number; mapel_nama: string; nama_sesi: string
+  id: string; kitab_id: number; kitab_nama: string; nama_sesi: string
   tanggal: string; guru_nama: string | null; kkm: number
 }
 export type ExportNilai = { sesi_id: string; riwayat_pendidikan_id: string; nilai: number }
@@ -31,18 +31,18 @@ const identity = (s: ExportSantri): ExportCell[] => [String(s.nis ?? ''), s.nama
 const identityHeaders = ['NIS', 'Nama', 'Asrama', 'Kamar']
 const round = (n: number) => Math.round(n * 10) / 10
 
-export function buildNilaiSheets(santri: ExportSantri[], sesi: ExportSesi[], nilai: ExportNilai[], groupBy: 'mapel' | 'sesi' = 'mapel') {
+export function buildNilaiSheets(santri: ExportSantri[], sesi: ExportSesi[], nilai: ExportNilai[], groupBy: 'kitab' | 'sesi' = 'kitab') {
   const scores = new Map(nilai.map(n => [`${n.riwayat_pendidikan_id}:${n.sesi_id}`, n.nilai]))
   const groups = new Map<number | string, ExportSesi[]>()
   for (const item of sesi) {
-    const key = groupBy === 'sesi' ? item.id : item.mapel_id
+    const key = groupBy === 'sesi' ? item.id : item.kitab_id
     const group = groups.get(key) ?? []
     group.push(item); groups.set(key, group)
   }
   function sheet(name: string, sessions: ExportSesi[], combined = false): ExportSheet {
     const used = new Set<string>()
     const columns = sessions.map(item => {
-      const base = `${combined ? `${item.mapel_nama} · ` : ''}${item.nama_sesi} (${item.tanggal})`
+      const base = `${combined ? `${item.kitab_nama} · ` : ''}${item.nama_sesi} (${item.tanggal})`
       let label = base, suffix = 2
       while (used.has(label)) label = `${base} (${suffix++})`
       used.add(label)
@@ -57,7 +57,7 @@ export function buildNilaiSheets(santri: ExportSantri[], sesi: ExportSesi[], nil
       }),
     }
   }
-  const sheets = Array.from(groups.values()).map(items => sheet(groupBy === 'sesi' ? `${items[0].mapel_nama} - ${items[0].nama_sesi}` : items[0].mapel_nama, items))
+  const sheets = Array.from(groups.values()).map(items => sheet(groupBy === 'sesi' ? `${items[0].kitab_nama} - ${items[0].nama_sesi}` : items[0].kitab_nama, items))
   if (sheets.length > 1) sheets.unshift(sheet('Gabungan', sesi, true))
   return { sheets }
 }

@@ -21,26 +21,26 @@ import { useConfirm } from '@/components/ui/confirm-dialog'
 import {
   getDataCatatanWali,
   getDataKepribadian,
-  getDataNilaiPerMapel,
+  getDataNilaiPerKitab,
   getDataSantriPerKelas,
   getKelasListForLeger,
+  getKitabPeganganForKelas,
   getLegerData,
-  getMapelPeganganForKelas,
   getTahunAjaranList,
   hitungDanSimpanLeger,
   simpanCatatanWali,
   simpanKepribadian,
   simpanNilaiExcelMenyeluruh,
   simpanNilaiMatrix,
-  simpanNilaiPerMapel,
+  simpanNilaiPerKitab,
 } from './actions'
 import { KEPRIBADIAN_FIELDS, KEPRIBADIAN_PREDIKAT } from '@/lib/akademik/kepribadian'
 
-type Mode = 'leger' | 'per-mapel' | 'kepribadian' | 'catatan' | 'excel'
+type Mode = 'leger' | 'per-kitab' | 'kepribadian' | 'catatan' | 'excel'
 
 const MODE_OPTIONS: { id: Mode; label: string; icon: any }[] = [
   { id: 'leger', label: 'Leger', icon: Table2 },
-  { id: 'per-mapel', label: 'Per Mapel', icon: LayoutGrid },
+  { id: 'per-kitab', label: 'Per Kitab', icon: LayoutGrid },
   { id: 'kepribadian', label: 'Kepribadian', icon: UserCircle },
   { id: 'catatan', label: 'Catatan', icon: MessageSquare },
   { id: 'excel', label: 'Excel', icon: FileSpreadsheet },
@@ -62,9 +62,9 @@ export default function NilaiRaporPage() {
   const [selectedKelas, setSelectedKelas] = useState('')
   const [selectedSemester, setSelectedSemester] = useState('1')
   const [dataLeger, setDataLeger] = useState<any>(null)
-  const [mapelPegangan, setMapelPegangan] = useState<any[]>([])
+  const [kitabPegangan, setKitabPegangan] = useState<any[]>([])
   const [selectedPegangan, setSelectedPegangan] = useState('')
-  const [perMapelData, setPerMapelData] = useState<any[]>([])
+  const [perKitabData, setPerKitabData] = useState<any[]>([])
   const [kepribadianData, setKepribadianData] = useState<any[]>([])
   const [catatanData, setCatatanData] = useState<any[]>([])
   const [excelPreview, setExcelPreview] = useState<any[]>([])
@@ -74,8 +74,8 @@ export default function NilaiRaporPage() {
   const [isCalculating, setIsCalculating] = useState(false)
 
   const selectedPeganganData = useMemo(
-    () => mapelPegangan.find(item => item.id === selectedPegangan),
-    [mapelPegangan, selectedPegangan]
+    () => kitabPegangan.find(item => item.id === selectedPegangan),
+    [kitabPegangan, selectedPegangan]
   )
 
   const selectedKelasName = useMemo(
@@ -85,7 +85,7 @@ export default function NilaiRaporPage() {
 
   useEffect(() => {
     const isMobile = window.matchMedia('(max-width: 767px)').matches
-    if (isMobile) setMode('per-mapel')
+    if (isMobile) setMode('per-kitab')
   }, [])
 
   useEffect(() => {
@@ -100,7 +100,7 @@ export default function NilaiRaporPage() {
     if (!selectedTA) return
     setSelectedKelas('')
     setDataLeger(null)
-    setMapelPegangan([])
+    setKitabPegangan([])
     getKelasListForLeger(selectedTA).then(data => {
       setKelasList(data)
       if (data.length > 0) setSelectedKelas(data[0].id)
@@ -110,9 +110,9 @@ export default function NilaiRaporPage() {
   useEffect(() => {
     if (!selectedKelas) return
     setSelectedPegangan('')
-    setPerMapelData([])
-    getMapelPeganganForKelas(selectedKelas, selectedTA).then(rows => {
-      setMapelPegangan(rows)
+    setPerKitabData([])
+    getKitabPeganganForKelas(selectedKelas, selectedTA).then(rows => {
+      setKitabPegangan(rows)
       if (rows.length > 0) setSelectedPegangan(rows[0].id)
     })
   }, [selectedKelas, selectedTA])
@@ -126,8 +126,8 @@ export default function NilaiRaporPage() {
   }, [selectedKelas, selectedSemester, mode])
 
   useEffect(() => {
-    if (mode !== 'per-mapel' || !selectedKelas || !selectedPeganganData) return
-    loadPerMapel()
+    if (mode !== 'per-kitab' || !selectedKelas || !selectedPeganganData) return
+    loadPerKitab()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, selectedKelas, selectedSemester, selectedPegangan])
 
@@ -140,11 +140,11 @@ export default function NilaiRaporPage() {
     }
   }
 
-  const loadPerMapel = async () => {
+  const loadPerKitab = async () => {
     if (!selectedPeganganData) return
     setLoading(true)
     try {
-      setPerMapelData(await getDataNilaiPerMapel(selectedKelas, Number(selectedPeganganData.mapel_id), Number(selectedSemester)))
+      setPerKitabData(await getDataNilaiPerKitab(selectedKelas, Number(selectedPeganganData.kitab_id), Number(selectedSemester)))
     } finally {
       setLoading(false)
     }
@@ -168,23 +168,23 @@ export default function NilaiRaporPage() {
     }
   }
 
-  const updateLegerCell = (riwayatId: string, mapelId: string | number, value: string) => {
+  const updateLegerCell = (riwayatId: string, kitabKey: string | number, value: string) => {
     setDataLeger((prev: any) => ({
       ...prev,
       siswa: prev.siswa.map((s: any) => s.riwayat_id === riwayatId
-        ? { ...s, nilai: { ...s.nilai, [mapelId]: clampNilai(value) } }
+        ? { ...s, nilai: { ...s.nilai, [kitabKey]: clampNilai(value) } }
         : s
       ),
     }))
   }
 
-  const applyBulkLegerMapel = (mapelId: string | number, value: string) => {
+  const applyBulkLegerKitab = (kitabKey: string | number, value: string) => {
     const nilai = clampNilai(value)
     setDataLeger((prev: any) => prev ? ({
       ...prev,
       siswa: prev.siswa.map((s: any) => ({
         ...s,
-        nilai: { ...s.nilai, [mapelId]: nilai },
+        nilai: { ...s.nilai, [kitabKey]: nilai },
       })),
     }) : prev)
   }
@@ -219,16 +219,16 @@ export default function NilaiRaporPage() {
     }
   }
 
-  const handleSimpanPerMapel = async () => {
-    if (!selectedPeganganData || !perMapelData.length) return
+  const handleSimpanPerKitab = async () => {
+    if (!selectedPeganganData || !perKitabData.length) return
     setSaving(true)
-    const toastId = toast.loading('Menyimpan nilai mapel...')
+    const toastId = toast.loading('Menyimpan nilai kitab...')
     try {
-      const res = await simpanNilaiPerMapel(Number(selectedSemester), Number(selectedPeganganData.mapel_id), perMapelData)
+      const res = await simpanNilaiPerKitab(Number(selectedSemester), Number(selectedPeganganData.kitab_id), perKitabData)
       if (res?.error) toast.error(res.error)
       else {
-        toast.success('Nilai mapel tersimpan.')
-        await loadPerMapel()
+        toast.success('Nilai kitab tersimpan.')
+        await loadPerKitab()
       }
     } finally {
       toast.dismiss(toastId)
@@ -287,10 +287,10 @@ export default function NilaiRaporPage() {
     const toastId = toast.loading('Download Excel...')
     try {
       const XLSX = await import('xlsx')
-      const headers = ['No', 'NIS', 'Nama Santri', ...dataLeger.mapel.map((m: any) => m.nama), 'JUMLAH', 'RATA-RATA', 'RANKING']
+      const headers = ['No', 'NIS', 'Nama Santri', ...(dataLeger.kitab || []).map((k: any) => k.nama), 'JUMLAH', 'RATA-RATA', 'RANKING']
       const rows = dataLeger.siswa.map((s: any, idx: number) => {
         const rowData: any[] = [idx + 1, s.nis, s.nama]
-        dataLeger.mapel.forEach((m: any) => rowData.push(s.nilai[m.id] ?? 0))
+        ;(dataLeger.kitab || []).forEach((k: any) => rowData.push(s.nilai[k.id] ?? 0))
         rowData.push(s.jumlah, s.rata, s.rank)
         return rowData
       })
@@ -309,14 +309,14 @@ export default function NilaiRaporPage() {
 
   const handleDownloadTemplate = async () => {
     if (!selectedKelas) return toast.warning('Pilih kelas terlebih dahulu.')
-    const mapel = dataLeger?.mapel?.length ? dataLeger.mapel : []
-    if (!mapel.length) return toast.warning('Muat data leger dulu agar daftar mapel tersedia.')
+    const kitab = dataLeger?.kitab?.length ? dataLeger.kitab : []
+    if (!kitab.length) return toast.warning('Muat data leger dulu agar daftar kitab tersedia.')
     const toastId = toast.loading('Menyiapkan template...')
     try {
       const santriList = await getDataSantriPerKelas(selectedKelas)
       const rows = santriList.map((s: any) => {
         const row: any = { NIS: s.nis, 'NAMA SANTRI': s.nama }
-        mapel.forEach((m: any) => { row[m.nama.toUpperCase()] = '' })
+        kitab.forEach((k: any) => { row[k.nama.toUpperCase()] = '' })
         KEPRIBADIAN_FIELDS.forEach(f => { row[f.label.toUpperCase()] = 'B' })
         row['CATATAN WALI KELAS'] = ''
         return row
@@ -355,12 +355,12 @@ export default function NilaiRaporPage() {
 
   const handleSimpanExcel = async () => {
     if (!excelPreview.length) return
-    const mapel = dataLeger?.mapel?.length ? dataLeger.mapel : []
-    if (!mapel.length) return toast.warning('Muat data leger dulu agar daftar mapel tersedia.')
+    const kitab = dataLeger?.kitab?.length ? dataLeger.kitab : []
+    if (!kitab.length) return toast.warning('Muat data leger dulu agar daftar kitab tersedia.')
     setSaving(true)
     const toastId = toast.loading('Memproses import Excel...')
     try {
-      const res = await simpanNilaiExcelMenyeluruh(selectedKelas, Number(selectedSemester), excelPreview, mapel)
+      const res = await simpanNilaiExcelMenyeluruh(selectedKelas, Number(selectedSemester), excelPreview, kitab)
       if (res?.error) toast.error(res.error)
       else {
         toast.success('Import Excel berhasil.')
@@ -416,7 +416,7 @@ export default function NilaiRaporPage() {
               <option value="2">Genap</option>
             </select>
           </div>
-          <button onClick={() => mode === 'per-mapel' ? loadPerMapel() : mode === 'kepribadian' ? loadKepribadian() : mode === 'catatan' ? loadCatatan() : loadLeger()} disabled={loading || !selectedKelas} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 font-bold text-white disabled:opacity-50 sm:col-span-2 xl:col-span-1">
+          <button onClick={() => mode === 'per-kitab' ? loadPerKitab() : mode === 'kepribadian' ? loadKepribadian() : mode === 'catatan' ? loadCatatan() : loadLeger()} disabled={loading || !selectedKelas} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 font-bold text-white disabled:opacity-50 sm:col-span-2 xl:col-span-1">
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-5 w-5" />}
             <span className="xl:hidden">Tampilkan</span>
           </button>
@@ -439,15 +439,15 @@ export default function NilaiRaporPage() {
       {loading ? (
         <div className="rounded-xl border bg-white py-20 text-center shadow-sm"><Loader2 className="mx-auto h-10 w-10 animate-spin text-blue-500" /></div>
       ) : mode === 'leger' ? (
-        <LegerMatrix dataLeger={dataLeger} updateLegerCell={updateLegerCell} applyBulkLegerMapel={applyBulkLegerMapel} onSave={handleSimpanLeger} saving={saving} />
-      ) : mode === 'per-mapel' ? (
-        <PerMapelPanel
-          mapelPegangan={mapelPegangan}
+        <LegerMatrix dataLeger={dataLeger} updateLegerCell={updateLegerCell} applyBulkLegerKitab={applyBulkLegerKitab} onSave={handleSimpanLeger} saving={saving} />
+      ) : mode === 'per-kitab' ? (
+        <PerKitabPanel
+          kitabPegangan={kitabPegangan}
           selectedPegangan={selectedPegangan}
           setSelectedPegangan={setSelectedPegangan}
-          data={perMapelData}
-          setData={setPerMapelData}
-          onSave={handleSimpanPerMapel}
+          data={perKitabData}
+          setData={setPerKitabData}
+          onSave={handleSimpanPerKitab}
           saving={saving}
         />
       ) : mode === 'kepribadian' ? (
@@ -461,8 +461,10 @@ export default function NilaiRaporPage() {
   )
 }
 
-function LegerMatrix({ dataLeger, updateLegerCell, applyBulkLegerMapel, onSave, saving }: any) {
+function LegerMatrix({ dataLeger, updateLegerCell, applyBulkLegerKitab, onSave, saving }: any) {
   if (!dataLeger?.siswa?.length) return <EmptyState text="Data leger kosong. Pilih kelas lalu tampilkan data." />
+  const kitabCols = dataLeger.kitab || []
+  if (!kitabCols.length) return <EmptyState text="Belum ada kitab untuk kelas/marhalah ini. Tambahkan dulu di Manajemen Kitab." />
   return (
     <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
       <div className="flex items-center justify-between border-b bg-slate-50 px-4 py-3">
@@ -477,19 +479,19 @@ function LegerMatrix({ dataLeger, updateLegerCell, applyBulkLegerMapel, onSave, 
             <tr>
               <th className="w-9 border border-slate-600 p-1 text-center md:sticky md:left-0 md:z-30 md:bg-slate-800">No</th>
               <th className="w-40 border border-slate-600 p-2 md:sticky md:left-9 md:z-30 md:bg-slate-800 md:shadow-[2px_0_5px_rgba(0,0,0,0.3)]">Nama Santri</th>
-              {dataLeger.mapel.map((m: any) => (
-                <th key={m.id} className="relative h-40 w-12 border border-slate-600 p-1 align-bottom">
+              {kitabCols.map((k: any) => (
+                <th key={k.id} className="relative h-40 w-12 border border-slate-600 p-1 align-bottom">
                   <div className="flex h-full w-full flex-col items-center justify-between gap-1">
                     <input
                       inputMode="numeric"
                       type="text"
                       maxLength={3}
-                      onChange={e => applyBulkLegerMapel(m.id, e.target.value)}
+                      onChange={e => applyBulkLegerKitab(k.id, e.target.value)}
                       placeholder="0"
-                      title={`Set semua ${m.nama}`}
+                      title={`Set semua ${k.nama}`}
                       className="h-7 w-10 rounded border border-slate-500 bg-slate-700 px-1 text-center font-mono text-[11px] font-bold text-white outline-none placeholder:text-slate-400 focus:border-white focus:bg-slate-600"
                     />
-                    <span className="[writing-mode:vertical-rl] rotate-180 whitespace-nowrap text-[11px] tracking-wide">{m.nama}</span>
+                    <span className="[writing-mode:vertical-rl] rotate-180 whitespace-nowrap text-[11px] tracking-wide">{k.nama}</span>
                   </div>
                 </th>
               ))}
@@ -503,14 +505,14 @@ function LegerMatrix({ dataLeger, updateLegerCell, applyBulkLegerMapel, onSave, 
               <tr key={s.id} className="group hover:bg-yellow-50">
                 <td className="border p-1 text-center md:sticky md:left-0 md:z-10 md:bg-white md:group-hover:bg-yellow-50">{idx + 1}</td>
                 <td className="break-words border p-1.5 font-bold leading-tight text-slate-800 md:sticky md:left-9 md:z-10 md:bg-white md:shadow-[2px_0_5px_rgba(0,0,0,0.1)] md:group-hover:bg-yellow-50">{s.nama}</td>
-                {dataLeger.mapel.map((m: any) => (
-                  <td key={m.id} className="border p-0.5 text-center">
+                {kitabCols.map((k: any) => (
+                  <td key={k.id} className="border p-0.5 text-center">
                     <input
                       inputMode="numeric"
                       type="text"
                       maxLength={3}
-                      value={s.nilai[m.id] ?? ''}
-                      onChange={e => updateLegerCell(s.riwayat_id, m.id, e.target.value)}
+                      value={s.nilai[k.id] ?? ''}
+                      onChange={e => updateLegerCell(s.riwayat_id, k.id, e.target.value)}
                       placeholder="-"
                       className="h-8 w-10 rounded border border-transparent bg-transparent px-0.5 text-center font-mono text-[11px] font-bold outline-none focus:border-blue-300 focus:bg-white focus:ring-2 focus:ring-blue-100"
                     />
@@ -528,9 +530,9 @@ function LegerMatrix({ dataLeger, updateLegerCell, applyBulkLegerMapel, onSave, 
   )
 }
 
-function PerMapelPanel({ mapelPegangan, selectedPegangan, setSelectedPegangan, data, setData, onSave, saving }: any) {
-  if (!mapelPegangan.length) return <EmptyState text="Belum ada mapel pegangan untuk kelas ini. Atur dulu di menu Pembagian Kitab Guru." />
-  const applyBulkPerMapel = (value: string) => {
+function PerKitabPanel({ kitabPegangan, selectedPegangan, setSelectedPegangan, data, setData, onSave, saving }: any) {
+  if (!kitabPegangan.length) return <EmptyState text="Belum ada kitab untuk kelas ini. Atur dulu di Manajemen Kitab atau Pembagian Kitab Guru." />
+  const applyBulkPerKitab = (value: string) => {
     const nilai = clampNilai(value)
     setData(data.map((row: any) => ({ ...row, nilai })))
   }
@@ -540,11 +542,11 @@ function PerMapelPanel({ mapelPegangan, selectedPegangan, setSelectedPegangan, d
         <div>
           <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Kitab Pegangan</label>
           <select value={selectedPegangan} onChange={e => setSelectedPegangan(e.target.value)} className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm font-semibold outline-none">
-            {mapelPegangan.map((item: any) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            {kitabPegangan.map((item: any) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </div>
         <button onClick={onSave} disabled={saving || !data.length} className="flex h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 font-bold text-white disabled:opacity-50">
-          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Simpan Mapel
+          {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Simpan Kitab
         </button>
       </div>
       <div className="grid grid-cols-[1fr_84px] items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
@@ -553,7 +555,7 @@ function PerMapelPanel({ mapelPegangan, selectedPegangan, setSelectedPegangan, d
           inputMode="numeric"
           type="text"
           maxLength={3}
-          onChange={e => applyBulkPerMapel(e.target.value)}
+          onChange={e => applyBulkPerKitab(e.target.value)}
           placeholder="0"
           className="h-11 w-full rounded-xl border border-blue-200 bg-white px-2 text-center text-base font-black text-blue-700 outline-none focus:ring-2 focus:ring-blue-200"
         />
@@ -687,14 +689,14 @@ function ExcelPanel({ preview, dataLeger, onDownload, onUpload, onSave, saving }
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Simpan Import
         </button>
       </div>
-      {!dataLeger && <p className="text-sm font-medium text-amber-700">Muat data leger dulu sebelum membuat template atau import, agar daftar mapel sinkron.</p>}
+      {!dataLeger && <p className="text-sm font-medium text-amber-700">Muat data leger dulu sebelum membuat template atau import, agar daftar kitab sinkron.</p>}
       {preview.length > 0 ? (
         <div className="overflow-auto rounded-xl border">
           <table className="w-full min-w-[720px] whitespace-nowrap text-xs">
             <thead className="bg-slate-100">
               <tr>
                 <th className="border-b p-3 text-left">Santri</th>
-                {(dataLeger?.mapel || []).slice(0, 5).map((m: any) => <th key={m.id} className="border-b p-3 text-center">{m.nama}</th>)}
+                {(dataLeger?.kitab || []).slice(0, 5).map((k: any) => <th key={k.id} className="border-b p-3 text-center">{k.nama}</th>)}
                 <th className="border-b p-3 text-center">Kepribadian</th>
                 <th className="border-b p-3 text-left">Catatan</th>
               </tr>
@@ -703,7 +705,7 @@ function ExcelPanel({ preview, dataLeger, onDownload, onUpload, onSave, saving }
               {preview.slice(0, 20).map((row: any, i: number) => (
                 <tr key={i}>
                   <td className="p-3 font-bold text-slate-700">{row['NAMA SANTRI']}</td>
-                  {(dataLeger?.mapel || []).slice(0, 5).map((m: any) => <td key={m.id} className="p-3 text-center font-mono">{row[m.nama.toUpperCase()] ?? '-'}</td>)}
+                  {(dataLeger?.kitab || []).slice(0, 5).map((k: any) => <td key={k.id} className="p-3 text-center font-mono">{row[k.nama.toUpperCase()] ?? '-'}</td>)}
                   <td className="p-3 text-center font-bold">{row['AKHLAK/BUDI PEKERTI'] || '-'}</td>
                   <td className="max-w-[220px] truncate p-3 italic">{row['CATATAN WALI KELAS'] || '-'}</td>
                 </tr>

@@ -36,7 +36,7 @@ type RiwayatPendidikanRow = {
 
 type NilaiAkademikRow = {
   riwayat_pendidikan_id: string
-  mapel_nama: string | null
+  kitab_nama: string | null
   nilai: number | null
   semester: number
 }
@@ -280,11 +280,14 @@ export async function getRiwayatAkademik(santriId: string) {
   const riwayatIds = riwayat.map(r => r.id)
   const ph = riwayatIds.map(() => '?').join(',')
   const semuaNilai = await query<NilaiAkademikRow>(`
-    SELECT na.riwayat_pendidikan_id, mp.nama as mapel_nama, na.nilai, na.semester
+    SELECT na.riwayat_pendidikan_id,
+           COALESCE(kt.nama_kitab, mp.nama, '-') as kitab_nama,
+           na.nilai, na.semester
     FROM nilai_akademik na
-    LEFT JOIN mapel mp ON na.mapel_id = mp.id
+    LEFT JOIN kitab kt ON na.kitab_id = kt.id
+    LEFT JOIN mapel mp ON COALESCE(kt.mapel_id, na.mapel_id) = mp.id
     WHERE na.riwayat_pendidikan_id IN (${ph})
-    ORDER BY na.semester
+    ORDER BY na.semester, kitab_nama
   `, riwayatIds)
 
   // Group nilai per riwayat_pendidikan_id di memory

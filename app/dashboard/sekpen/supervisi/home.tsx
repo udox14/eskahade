@@ -552,7 +552,7 @@ export default function SupervisiHome({
                       <BookOpen className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" weight="duotone" />
                       <div>
                         <span className="font-bold text-slate-500 block text-[11px] uppercase tracking-wider">
-                          Kitab / Mata Pelajaran
+                          Kitab
                         </span>
                         <span className="font-semibold text-slate-900">
                           {contextBooks(selectedContext)}

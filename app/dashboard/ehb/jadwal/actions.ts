@@ -270,17 +270,18 @@ export async function saveKelasJamMapping(
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
-// JADWAL MAPEL
+// JADWAL KITAB
 // ──────────────────────────────────────────────────────────────────────────────
 
 export async function getJadwalEhb(eventId: number) {
   return query<any>(`
     SELECT j.*, s.nomor_sesi, s.label AS sesi_label, s.jam_group,
-           mp.nama AS mapel_nama,
+           COALESCE(kt.nama_kitab, mp.nama, '-') AS kitab_nama,
            k.nama_kelas, m.nama AS marhalah_nama
     FROM ehb_jadwal j
     JOIN ehb_sesi s ON s.id = j.sesi_id
-    JOIN mapel mp ON mp.id = j.mapel_id
+    LEFT JOIN kitab kt ON kt.id = j.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, j.mapel_id)
     JOIN kelas k ON k.id = j.kelas_id
     JOIN marhalah m ON m.id = k.marhalah_id
     WHERE j.ehb_event_id = ?
@@ -296,9 +297,24 @@ export async function getTanggalJadwal(eventId: number) {
   return rows.map(r => r.tanggal)
 }
 
-// Mapel aktif untuk pilihan
-export async function getMapelAktifList() {
-  return query<any>(`SELECT id, nama FROM mapel WHERE aktif = 1 ORDER BY nama`)
+// Kitab aktif untuk pilihan jadwal (sesuai tahun ajaran event)
+export async function getKitabAktifList(eventId?: number) {
+  let tahunAjaranId: number | null = null
+  if (eventId) {
+    const evt = await queryOne<{ tahun_ajaran_id: number | null }>('SELECT tahun_ajaran_id FROM ehb_event WHERE id = ? LIMIT 1', [eventId])
+    tahunAjaranId = evt?.tahun_ajaran_id ?? null
+  }
+  if (!tahunAjaranId) {
+    const ta = await queryOne<{ id: number }>('SELECT id FROM tahun_ajaran WHERE is_active = 1 LIMIT 1')
+    tahunAjaranId = ta?.id ?? null
+  }
+  if (!tahunAjaranId) return []
+  return query<{ id: number; nama_kitab: string; marhalah_id: number | null; mapel_id: number | null }>(`
+    SELECT id, nama_kitab, marhalah_id, mapel_id
+    FROM kitab
+    WHERE tahun_ajaran_id = ?
+    ORDER BY nama_kitab ASC
+  `, [tahunAjaranId])
 }
 
 // Tahun ajaran untuk create event
@@ -310,7 +326,7 @@ export interface JadwalItem {
   tanggal: string
   sesi_id: number
   kelas_id: string
-  mapel_id: number
+  kitab_id: number
 }
 
 export async function saveJadwalEhb(eventId: number, items: JadwalItem[]) {
@@ -319,12 +335,24 @@ export async function saveJadwalEhb(eventId: number, items: JadwalItem[]) {
 
   if (!items.length) return { error: 'Tidak ada jadwal' }
 
+  const kitabIds = Array.from(new Set(items.map(i => Number(i.kitab_id)).filter(id => Number.isInteger(id) && id > 0)))
+  const mapelByKitab = new Map<number, number | null>()
+  if (kitabIds.length > 0) {
+    const ph = kitabIds.map(() => '?').join(',')
+    const rows = await query<{ id: number; mapel_id: number | null }>(
+      `SELECT id, mapel_id FROM kitab WHERE id IN (${ph})`,
+      kitabIds
+    )
+    rows.forEach(r => mapelByKitab.set(Number(r.id), r.mapel_id != null ? Number(r.mapel_id) : null))
+  }
+
   const stmts = items.map(item => ({
-    sql: `INSERT INTO ehb_jadwal (ehb_event_id, tanggal, sesi_id, kelas_id, mapel_id)
-          VALUES (?, ?, ?, ?, ?)
+    sql: `INSERT INTO ehb_jadwal (ehb_event_id, tanggal, sesi_id, kelas_id, kitab_id, mapel_id)
+          VALUES (?, ?, ?, ?, ?, ?)
           ON CONFLICT(ehb_event_id, tanggal, sesi_id, kelas_id) DO UPDATE SET
+            kitab_id = excluded.kitab_id,
             mapel_id = excluded.mapel_id`,
-    params: [eventId, item.tanggal, item.sesi_id, item.kelas_id, item.mapel_id]
+    params: [eventId, item.tanggal, item.sesi_id, item.kelas_id, item.kitab_id, mapelByKitab.get(Number(item.kitab_id)) ?? null]
   }))
 
   await batch(stmts)
@@ -493,12 +521,35 @@ export async function copyJadwalFromEvent(targetEventId: number, sourceEventId: 
     await batch(mapStmts)
   }
 
-  // 4. Copy Jadwal dengan mapping tanggal
-  const oldJadwal = await query<any>(`SELECT * FROM ehb_jadwal WHERE ehb_event_id = ? ORDER BY tanggal`, [sourceEventId])
+  // 4. Copy Jadwal dengan mapping tanggal & kitab tahun ajaran target
+  const oldJadwal = await query<any>(`
+    SELECT j.*, kt.nama_kitab AS src_nama_kitab, kt.marhalah_id AS src_marhalah_id
+    FROM ehb_jadwal j
+    LEFT JOIN kitab kt ON kt.id = j.kitab_id
+    WHERE j.ehb_event_id = ?
+    ORDER BY j.tanggal
+  `, [sourceEventId])
   if (oldJadwal.length > 0) {
-    // Ambil tanggal mulai target
-    const targetEvent = await queryOne<any>(`SELECT tanggal_mulai FROM ehb_event WHERE id = ?`, [targetEventId])
+    const [targetEvent, sourceEvent] = await Promise.all([
+      queryOne<any>(`SELECT tanggal_mulai, tahun_ajaran_id FROM ehb_event WHERE id = ?`, [targetEventId]),
+      queryOne<any>(`SELECT tahun_ajaran_id FROM ehb_event WHERE id = ?`, [sourceEventId]),
+    ])
     const newDateObj = targetEvent?.tanggal_mulai ? parseDateKeyWib(targetEvent.tanggal_mulai) : new Date()
+
+    const sameTA = Number(targetEvent?.tahun_ajaran_id || 0) === Number(sourceEvent?.tahun_ajaran_id || 0)
+    const targetKitabLookup = new Map<string, { id: number; mapel_id: number | null }>()
+    if (!sameTA && targetEvent?.tahun_ajaran_id) {
+      const targetKitab = await query<{ id: number; nama_kitab: string; marhalah_id: number | null; mapel_id: number | null }>(
+        'SELECT id, nama_kitab, marhalah_id, mapel_id FROM kitab WHERE tahun_ajaran_id = ?',
+        [targetEvent.tahun_ajaran_id]
+      )
+      targetKitab.forEach(k => {
+        targetKitabLookup.set(`${k.nama_kitab.toLowerCase().trim()}|||${k.marhalah_id}`, {
+          id: Number(k.id),
+          mapel_id: k.mapel_id != null ? Number(k.mapel_id) : null,
+        })
+      })
+    }
 
     // Cari urutan tanggal unik dari event lama
     const oldDates = Array.from(new Set(oldJadwal.map((j: any) => j.tanggal))).sort()
@@ -515,9 +566,24 @@ export async function copyJadwalFromEvent(targetEventId: number, sourceEventId: 
       const newSesiId = sesiMap.get(j.sesi_id)
       const mappedTgl = dateMap.get(j.tanggal) || j.tanggal
       if (!newSesiId) return null
+
+      let targetKitabId: number | null = j.kitab_id ?? null
+      let targetMapelId: number | null = j.mapel_id ?? null
+      if (!sameTA && j.src_nama_kitab) {
+        const matched = targetKitabLookup.get(`${String(j.src_nama_kitab).toLowerCase().trim()}|||${j.src_marhalah_id}`)
+        if (matched) {
+          targetKitabId = matched.id
+          targetMapelId = matched.mapel_id
+        } else {
+          targetKitabId = null
+        }
+      }
+
+      if (targetKitabId == null && targetMapelId == null) return null
+
       return {
-        sql: `INSERT INTO ehb_jadwal (ehb_event_id, tanggal, sesi_id, kelas_id, mapel_id) VALUES (?, ?, ?, ?, ?)`,
-        params: [targetEventId, mappedTgl, newSesiId, j.kelas_id, j.mapel_id]
+        sql: `INSERT INTO ehb_jadwal (ehb_event_id, tanggal, sesi_id, kelas_id, kitab_id, mapel_id) VALUES (?, ?, ?, ?, ?, ?)`,
+        params: [targetEventId, mappedTgl, newSesiId, j.kelas_id, targetKitabId, targetMapelId]
       }
     }).filter(Boolean) as any[]
     

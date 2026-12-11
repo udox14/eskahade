@@ -5,7 +5,7 @@ import {
   getActiveEhbEvent, getAllEhbEvents, createEhbEvent, setActiveEvent, deleteEhbEvent,
   getSesiList, saveSesiConfig,
   getKelasJamMapping, getKelasAktifList, saveKelasJamMapping,
-  getJadwalEhb, getTanggalJadwal, getMapelAktifList, saveJadwalEhb,
+  getJadwalEhb, getTanggalJadwal, getKitabAktifList, saveJadwalEhb,
   getTahunAjaranList, hapusJadwalCell, hapusJadwalCells, hapusTanggal, updateTanggalJadwal, copyJadwalFromEvent, SesiInput, JadwalItem
 } from './actions'
 import {
@@ -41,23 +41,17 @@ export default function JadwalEhbPage() {
 
   // Jadwal Data
   const [jadwal, setJadwal] = useState<any[]>([])
-  const [mapelAktif, setMapelAktif] = useState<any[]>([])
+  const [kitabAktif, setKitabAktif] = useState<any[]>([])
   const [tanggalList, setTanggalList] = useState<string[]>([])
   const [newTglStart, setNewTglStart] = useState('')
   const [newTglEnd, setNewTglEnd] = useState('')
   const [loadingJadwal, setLoadingJadwal] = useState(false)
 
-  // Bulk Set Mapel per Marhalah
+  // Bulk Set Kitab per Marhalah (Mutawassithah)
   const [bulkModal, setBulkModal] = useState<{
-    tgl: string, sesiId: number, marhalahNama: string, kelasIds: string[]
+    tgl: string, sesiId: number, marhalahId: number, marhalahNama: string, kelasIds: string[]
   } | null>(null)
-  const [bulkMapelId, setBulkMapelId] = useState<number | ''>()
-
-  // Set per Sesi (semua marhalah sekaligus)
-  const [sesiModal, setSesiModal] = useState<{
-    tgl: string, sesiId: number, sesiLabel: string, allKelasIds: string[]
-  } | null>(null)
-  const [sesiMapelId, setSesiMapelId] = useState<number | ''>()
+  const [bulkKitabId, setBulkKitabId] = useState<number | ''>('')
 
   // Fitur Accordion Jadwal
   const [expandedDates, setExpandedDates] = useState<string[]>([])
@@ -79,20 +73,25 @@ export default function JadwalEhbPage() {
   }
 
   const syncEventDependentData = async (eventId: number) => {
-    const [kelasRes, mappingRes, mapelRes] = await Promise.all([
+    const [kelasRes, mappingRes, kitabRes] = await Promise.all([
       getKelasAktifList(),
       getKelasJamMapping(eventId),
-      getMapelAktifList(),
+      getKitabAktifList(eventId),
     ])
 
     setKelasAktif(kelasRes)
     setKelasJamMapping(buildKelasJamMap(mappingRes))
-    setMapelAktif(mapelRes)
+    setKitabAktif(kitabRes)
+  }
+
+  const getKitabForMarhalah = (marhalahId: number | string) => {
+    const mId = Number(marhalahId)
+    return kitabAktif.filter(k => Number(k.marhalah_id) === mId)
   }
 
   const replaceJadwalEntries = (
     current: any[],
-    items: { tanggal: string; sesi_id: number; kelas_id: string; mapel_id: number }[],
+    items: { tanggal: string; sesi_id: number; kelas_id: string; kitab_id: number }[],
     remove = false,
   ) => {
     const nextMap = new Map<string, any>()
@@ -114,7 +113,7 @@ export default function JadwalEhbPage() {
         tanggal: item.tanggal,
         sesi_id: item.sesi_id,
         kelas_id: item.kelas_id,
-        mapel_id: item.mapel_id,
+        kitab_id: item.kitab_id,
       })
     })
 
@@ -263,76 +262,59 @@ export default function JadwalEhbPage() {
     setLoadingJadwal(false)
   }
 
-  // Get current jadwal mapping: tanggal -> sesi_id -> kelas_id -> mapel_id
+  // Get current jadwal mapping: tanggal -> sesi_id -> kelas_id -> kitab_id
   const jadwalMap: Record<string, Record<number, Record<string, number>>> = {}
   jadwal.forEach(j => {
     if (!jadwalMap[j.tanggal]) jadwalMap[j.tanggal] = {}
     if (!jadwalMap[j.tanggal][j.sesi_id]) jadwalMap[j.tanggal][j.sesi_id] = {}
-    jadwalMap[j.tanggal][j.sesi_id][j.kelas_id] = j.mapel_id
+    if (j.kitab_id != null) jadwalMap[j.tanggal][j.sesi_id][j.kelas_id] = j.kitab_id
   })
 
-  const handleJadwalChange = async (tgl: string, sesiId: number, kelasId: string, mapelId: number | '') => {
+  const handleJadwalChange = async (tgl: string, sesiId: number, kelasId: string, kitabId: number | '') => {
     if (!activeEvent) return
-    const item = { tanggal: tgl, sesi_id: sesiId, kelas_id: kelasId, mapel_id: mapelId as number }
+    const item = { tanggal: tgl, sesi_id: sesiId, kelas_id: kelasId, kitab_id: kitabId as number }
     
-    const res = await (mapelId === '' 
+    const res = await (kitabId === '' 
       ? hapusJadwalCell(activeEvent.id, tgl, sesiId, kelasId)
       : saveJadwalEhb(activeEvent.id, [item]))
       
     if ('error' in res) return toast.error(res.error)
-    setJadwal(prev => replaceJadwalEntries(prev, [item], mapelId === ''))
+    setJadwal(prev => replaceJadwalEntries(prev, [item], kitabId === ''))
     toast.success('Jadwal disimpan')
   }
 
-  // Bulk set mapel untuk semua kelas dalam satu marhalah sekaligus
+  // Bulk set kitab untuk semua kelas dalam satu marhalah sekaligus
   const handleBulkSetMarhalah = async () => {
-    if (!activeEvent || !bulkModal || bulkMapelId === '') return toast.error('Pilih mata pelajaran terlebih dahulu')
+    if (!activeEvent || !bulkModal || bulkKitabId === '') return toast.error('Pilih kitab terlebih dahulu')
     const items = bulkModal.kelasIds.map(kId => ({
       tanggal: bulkModal.tgl,
       sesi_id: bulkModal.sesiId,
       kelas_id: kId,
-      mapel_id: bulkMapelId as number
+      kitab_id: bulkKitabId as number
     }))
     const res = await saveJadwalEhb(activeEvent.id, items)
     if ('error' in res) return toast.error(res.error)
     setJadwal(prev => replaceJadwalEntries(prev, items))
     toast.success(`Jadwal ${bulkModal.marhalahNama} (${items.length} kelas) berhasil diset!`)
     setBulkModal(null)
-    setBulkMapelId('')
+    setBulkKitabId('')
   }
 
-  // Inline: set mapel untuk seluruh kelas dalam marhalah (non-Mutawassithah) tanpa modal
-  const handleMarhalahChange = async (tgl: string, sesiId: number, kelasIds: string[], mapelId: number | '') => {
+  // Inline: set kitab untuk seluruh kelas dalam marhalah (non-Mutawassithah) tanpa modal
+  const handleMarhalahChange = async (tgl: string, sesiId: number, kelasIds: string[], kitabId: number | '') => {
     if (!activeEvent) return
     const items = kelasIds.map(kId => ({ tanggal: tgl, sesi_id: sesiId, kelas_id: kId }))
-    if (mapelId === '') {
+    if (kitabId === '') {
       const res = await hapusJadwalCells(activeEvent.id, items)
       if ('error' in res) return toast.error(res.error)
-      setJadwal(prev => replaceJadwalEntries(prev, items.map(item => ({ ...item, mapel_id: 0 })), true))
+      setJadwal(prev => replaceJadwalEntries(prev, items.map(item => ({ ...item, kitab_id: 0 })), true))
     } else {
-      const updateItems = items.map(item => ({ ...item, mapel_id: mapelId as number }))
+      const updateItems = items.map(item => ({ ...item, kitab_id: kitabId as number }))
       const res = await saveJadwalEhb(activeEvent.id, updateItems)
       if ('error' in res) return toast.error(res.error)
       setJadwal(prev => replaceJadwalEntries(prev, updateItems))
     }
     toast.success('Jadwal marhalah disimpan')
-  }
-
-  // Set mapel untuk SEMUA kelas di satu sesi sekaligus
-  const handleApplyBulkSesiMapel = async () => {
-    if (!activeEvent || !sesiModal || sesiMapelId === '') return toast.error('Pilih mata pelajaran terlebih dahulu')
-    const items = sesiModal.allKelasIds.map(kId => ({
-      tanggal: sesiModal.tgl,
-      sesi_id: sesiModal.sesiId,
-      kelas_id: kId,
-      mapel_id: sesiMapelId as number
-    }))
-    const res = await saveJadwalEhb(activeEvent.id, items)
-    if ('error' in res) return toast.error(res.error)
-    setJadwal(prev => replaceJadwalEntries(prev, items))
-    toast.success(`Sesi ${sesiModal.sesiLabel}: ${items.length} kelas berhasil diset!`)
-    setSesiModal(null)
-    setSesiMapelId('')
   }
 
   const handleCopyEvent = async () => {
@@ -378,7 +360,7 @@ export default function JadwalEhbPage() {
     <div className="max-w-7xl mx-auto pb-20 space-y-6">
       <DashboardPageHeader
         title="Pengaturan Jadwal EHB"
-        description="Kelola event EHB, sesi, dan jadwal pelajaran yang diujikan."
+        description="Kelola event EHB, sesi, dan jadwal kitab yang diujikan."
         className="border-b pb-4"
       />
 
@@ -386,7 +368,7 @@ export default function JadwalEhbPage() {
         {renderTabBtn('event', <BookOpen className="w-4 h-4"/>, '1. Event EHB')}
         {renderTabBtn('sesi', <Settings className="w-4 h-4"/>, '2. Sesi & Waktu', !activeEvent)}
         {renderTabBtn('mapping', <Users className="w-4 h-4"/>, '3. Mapping Kelas', !activeEvent)}
-        {renderTabBtn('jadwal', <CalendarDays className="w-4 h-4"/>, '4. Jadwal Mapel', !activeEvent)}
+        {renderTabBtn('jadwal', <CalendarDays className="w-4 h-4"/>, '4. Jadwal Kitab', !activeEvent)}
       </div>
 
       {/* ──────────────────────────────────────────────────────────────────────────── */}
@@ -720,8 +702,8 @@ export default function JadwalEhbPage() {
           <div className="bg-white border rounded-xl overflow-hidden">
              <div className="bg-slate-50 px-5 py-4 border-b flex justify-between items-center">
               <div>
-                <h3 className="font-bold text-slate-800">Jadwal Mapel EHB</h3>
-                <p className="text-xs text-slate-500 mt-1">Isi mata pelajaran yang diujikan untuk setiap kelas pada setiap sesi.</p>
+                <h3 className="font-bold text-slate-800">Jadwal Kitab EHB</h3>
+                <p className="text-xs text-slate-500 mt-1">Isi kitab yang diujikan untuk setiap marhalah/kelas pada setiap sesi.</p>
               </div>
               <div className="flex gap-3">
                 <button 
@@ -781,42 +763,30 @@ export default function JadwalEhbPage() {
                                 <span className="font-black text-slate-700 text-lg">Sesi {sesi.nomor_sesi}</span>
                                 <span className="text-xs text-slate-500">{sesi.label}</span>
                                 <span className="text-[10px] bg-slate-200 px-2 py-0.5 rounded">{sesi.jam_group}</span>
-                                <button
-                                  onClick={() => {
-                                    setSesiMapelId('')
-                                    setSesiModal({
-                                      tgl,
-                                      sesiId: sesi.id!,
-                                      sesiLabel: sesi.label,
-                                      allKelasIds: kelasForSesi.map(k => k.id)
-                                    })
-                                  }}
-                                  className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded hover:bg-emerald-100 w-full"
-                                >⚡ Set Sesi</button>
                               </div>
                               <div className="flex-1 p-3 space-y-3">
                                 {Object.entries(byMarhalah).map(([marhalahId, { nama: marhalahNama, kelas }]) => {
                                   const isMutawassithah = marhalahNama.toLowerCase().includes('mutawassithah')
                                   const kelasIds = kelas.map(k => k.id)
+                                  const kitabMarhalah = getKitabForMarhalah(marhalahId)
 
                                   if (!isMutawassithah) {
                                     // ── PER MARHALAH: satu dropdown langsung set semua kelas ──
-                                    // Nilai saat ini: ambil dari kelas pertama (semua harusnya sama)
-                                    const currentMapelId = jadwalMap[tgl]?.[sesi.id!]?.[kelas[0].id]
+                                    const currentKitabId = jadwalMap[tgl]?.[sesi.id!]?.[kelas[0].id]
                                     return (
                                       <div key={marhalahId} className="flex items-center gap-3 py-1">
                                         <span className="text-xs font-black text-slate-600 uppercase tracking-wide w-40 shrink-0">{marhalahNama}</span>
                                         <select
-                                          value={currentMapelId || ''}
+                                          value={currentKitabId || ''}
                                           onChange={e => handleMarhalahChange(tgl, sesi.id!, kelasIds, e.target.value ? parseInt(e.target.value) : '')}
                                           className={`text-sm border rounded-lg px-2 py-1.5 flex-1 outline-none ${
-                                            currentMapelId ? 'border-indigo-300 bg-indigo-50 font-medium' : 'border-slate-200'
+                                            currentKitabId ? 'border-indigo-300 bg-indigo-50 font-medium' : 'border-slate-200'
                                           }`}
                                         >
-                                          <option value="">-- Pilih Mapel --</option>
-                                          {mapelAktif.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
+                                          <option value="">-- Pilih Kitab --</option>
+                                          {kitabMarhalah.map(k => <option key={k.id} value={k.id}>{k.nama_kitab}</option>)}
                                         </select>
-                                        {currentMapelId && (
+                                        {currentKitabId && (
                                           <span className="text-[10px] text-indigo-600 font-bold bg-indigo-50 border border-indigo-200 px-2 py-1 rounded shrink-0">
                                             {kelas.length} kelas
                                           </span>
@@ -832,25 +802,25 @@ export default function JadwalEhbPage() {
                                         <span className="text-xs font-black text-slate-600 uppercase tracking-wide">{marhalahNama}</span>
                                         <button
                                           onClick={() => {
-                                            setBulkMapelId('')
-                                            setBulkModal({ tgl, sesiId: sesi.id!, marhalahNama, kelasIds })
+                                            setBulkKitabId('')
+                                            setBulkModal({ tgl, sesiId: sesi.id!, marhalahId: Number(marhalahId), marhalahNama, kelasIds })
                                           }}
                                           className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded hover:bg-indigo-100"
                                         >⚡ Set Semua</button>
                                       </div>
                                       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
                                         {kelas.map(k => {
-                                          const savedMapelId = jadwalMap[tgl]?.[sesi.id!]?.[k.id]
+                                          const savedKitabId = jadwalMap[tgl]?.[sesi.id!]?.[k.id]
                                           return (
                                             <div key={k.id} className="border rounded p-2 bg-white flex flex-col gap-1">
                                               <span className="text-xs font-bold text-slate-700">{k.nama_kelas}</span>
                                               <select
-                                                value={savedMapelId || ''}
+                                                value={savedKitabId || ''}
                                                 onChange={e => handleJadwalChange(tgl, sesi.id!, k.id, e.target.value ? parseInt(e.target.value) : '')}
-                                                className={`text-xs border rounded px-1 py-1 w-full outline-none ${savedMapelId ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200'}`}
+                                                className={`text-xs border rounded px-1 py-1 w-full outline-none ${savedKitabId ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200'}`}
                                               >
                                                 <option value="">-- Kosong --</option>
-                                                {mapelAktif.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
+                                                {kitabMarhalah.map(kt => <option key={kt.id} value={kt.id}>{kt.nama_kitab}</option>)}
                                               </select>
                                             </div>
                                           )
@@ -887,15 +857,15 @@ export default function JadwalEhbPage() {
             </div>
             <div className="p-5 space-y-4">
               <div>
-                <label className="text-xs font-bold text-slate-500">Mata Pelajaran</label>
+                <label className="text-xs font-bold text-slate-500">Kitab</label>
                 <select
-                  value={bulkMapelId}
-                  onChange={e => setBulkMapelId(e.target.value ? parseInt(e.target.value) : '')}
+                  value={bulkKitabId}
+                  onChange={e => setBulkKitabId(e.target.value ? parseInt(e.target.value) : '')}
                   className="w-full border rounded-lg px-3 py-2 text-sm mt-1 outline-none focus:border-indigo-500"
                   autoFocus
                 >
-                  <option value="">-- Pilih Mapel --</option>
-                  {mapelAktif.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
+                  <option value="">-- Pilih Kitab --</option>
+                  {getKitabForMarhalah(bulkModal.marhalahId).map(k => <option key={k.id} value={k.id}>{k.nama_kitab}</option>)}
                 </select>
               </div>
               <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
@@ -905,42 +875,6 @@ export default function JadwalEhbPage() {
                 onClick={handleBulkSetMarhalah}
                 className="w-full bg-indigo-600 text-white font-bold text-sm py-2.5 rounded-lg hover:bg-indigo-700"
               >Terapkan ke {bulkModal.kelasIds.length} Kelas</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── MODAL SET PER SESI ───────────────────────────────────────────── */}
-      {sesiModal && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-sm overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b flex justify-between items-center bg-emerald-50">
-              <div>
-                <h3 className="font-bold text-slate-800">⚡ Set Semua Sesi</h3>
-                <p className="text-xs text-slate-500 mt-0.5">{sesiModal.sesiLabel} — {sesiModal.allKelasIds.length} kelas (semua marhalah)</p>
-              </div>
-              <button onClick={() => setSesiModal(null)} className="text-slate-400 hover:text-slate-600"><X className="w-5 h-5"/></button>
-            </div>
-            <div className="p-5 space-y-4">
-              <div>
-                <label className="text-xs font-bold text-slate-500">Mata Pelajaran</label>
-                <select
-                  value={sesiMapelId}
-                  onChange={e => setSesiMapelId(e.target.value ? parseInt(e.target.value) : '')}
-                  className="w-full border rounded-lg px-3 py-2 text-sm mt-1 outline-none focus:border-emerald-500"
-                  autoFocus
-                >
-                  <option value="">-- Pilih Mapel --</option>
-                  {mapelAktif.map(m => <option key={m.id} value={m.id}>{m.nama}</option>)}
-                </select>
-              </div>
-              <p className="text-xs text-amber-600 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
-                ⚠️ Semua kelas di sesi ini akan diisi mapel yang sama. Jadwal yang sudah ada akan ditimpa.
-              </p>
-              <button
-                onClick={handleApplyBulkSesiMapel}
-                className="w-full bg-emerald-600 text-white font-bold text-sm py-2.5 rounded-lg hover:bg-emerald-700"
-              >Terapkan ke {sesiModal.allKelasIds.length} Kelas</button>
             </div>
           </div>
         </div>

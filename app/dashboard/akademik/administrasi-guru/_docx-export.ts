@@ -350,7 +350,7 @@ function nilaiTable(page: Extract<AdministrasiPage, { type: 'form' }>) {
     rows: [
       new TableRow({ height: { value: MM(4.4), rule: HeightRule.ATLEAST }, children: [
         ...identityHeaderCells('start'),
-        cell('MATA PELAJARAN', variableWidth * 32, { columnSpan: 32, bold: false, size: 8, fill: LIGHT_GRAY, borders: borderSet('medium') }),
+        cell('KITAB', variableWidth * 32, { columnSpan: 32, bold: false, size: 8, fill: LIGHT_GRAY, borders: borderSet('medium') }),
       ] }),
       new TableRow({ height: { value: MM(4.4), rule: HeightRule.ATLEAST }, children: [
         ...identityHeaderCells('continue'),

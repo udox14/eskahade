@@ -462,9 +462,16 @@ export default function KepanitiaanPageContent() {
     loadData()
   }
 
-  const updatePembuatSoal = (scopeType: 'marhalah' | 'kelas', scopeId: string, mapelId: number, guruId: number | '') => {
+  const updatePembuatSoal = (
+    scopeType: 'marhalah' | 'kelas',
+    scopeId: string,
+    kitabId: number | null,
+    mapelId: number | null,
+    guruId: number | ''
+  ) => {
     setSoalDrafts(prev => prev.map(row => {
-      if (row.scope_type !== scopeType || row.scope_id !== scopeId || row.mapel_id !== mapelId) return row
+      const sameItem = kitabId != null ? row.kitab_id === kitabId : (row.kitab_id == null && row.mapel_id === mapelId)
+      if (row.scope_type !== scopeType || row.scope_id !== scopeId || !sameItem) return row
       const guru = guruId ? guruList.find(item => item.id === guruId) : null
       return {
         ...row,
@@ -484,6 +491,7 @@ export default function KepanitiaanPageContent() {
       scope_nama: row.scope_nama,
       marhalah_id: row.marhalah_id,
       kelas_id: row.kelas_id,
+      kitab_id: row.kitab_id,
       mapel_id: row.mapel_id,
       guru_id: row.draft_guru_id ? Number(row.draft_guru_id) : null,
       nama_guru: row.nama_guru,
@@ -638,7 +646,7 @@ export default function KepanitiaanPageContent() {
 
           <section className="bg-white border rounded-xl overflow-hidden">
             <div className="px-5 py-4 border-b bg-slate-50">
-              <h2 className="font-bold text-slate-800">Daftar Mapel EHB per Kelompok</h2>
+              <h2 className="font-bold text-slate-800">Daftar Kitab EHB per Kelompok</h2>
               <p className="text-sm text-slate-500">Data ini dipakai otomatis oleh Keuangan untuk menghitung honor pembuatan soal.</p>
             </div>
             <div className="overflow-x-auto">
@@ -647,29 +655,29 @@ export default function KepanitiaanPageContent() {
                   <tr>
                     <th className="px-4 py-3 text-left font-bold w-14">No</th>
                     <th className="px-4 py-3 text-left font-bold min-w-[220px]">Kelompok</th>
-                    <th className="px-4 py-3 text-left font-bold min-w-[240px]">Mapel EHB</th>
+                    <th className="px-4 py-3 text-left font-bold min-w-[240px]">Kitab EHB</th>
                     <th className="px-4 py-3 text-left font-bold min-w-[280px]">Pembuat Soal</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {soalDrafts.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-slate-400">Belum ada mapel EHB pada jadwal aktif.</td>
+                      <td colSpan={4} className="px-4 py-10 text-center text-slate-400">Belum ada kitab EHB pada jadwal aktif.</td>
                     </tr>
                   ) : soalDrafts.map((row, index) => (
-                    <tr key={`${row.scope_type}-${row.scope_id}-${row.mapel_id}`} className="hover:bg-slate-50">
+                    <tr key={`${row.scope_type}-${row.scope_id}-${row.kitab_id ?? `m-${row.mapel_id}`}`} className="hover:bg-slate-50">
                       <td className="px-4 py-3 text-slate-400 font-bold">{index + 1}</td>
                       <td className="px-4 py-3">
                         <p className="font-bold text-slate-700">{row.scope_nama}</p>
                         {row.scope_type === 'kelas' ? <p className="text-[11px] font-bold text-indigo-600 mt-0.5">Mutawassithah per kelas</p> : null}
                       </td>
                       <td className="px-4 py-3">
-                        <p className="font-bold text-slate-800">{row.mapel_nama}</p>
+                        <p className="font-bold text-slate-800">{row.kitab_nama}</p>
                       </td>
                       <td className="px-4 py-3">
                         <select
                           value={row.draft_guru_id}
-                          onChange={e => updatePembuatSoal(row.scope_type, row.scope_id, row.mapel_id, e.target.value ? Number(e.target.value) : '')}
+                          onChange={e => updatePembuatSoal(row.scope_type, row.scope_id, row.kitab_id, row.mapel_id, e.target.value ? Number(e.target.value) : '')}
                           className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400"
                         >
                           <option value="">-- Belum ditentukan --</option>

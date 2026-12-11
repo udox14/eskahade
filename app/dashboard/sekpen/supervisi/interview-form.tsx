@@ -623,7 +623,7 @@ export default function InterviewForm({
 
               <div className="p-3 rounded-xl bg-slate-50/80 border border-slate-100">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
-                  Kitab / Pelajaran
+                  Kitab
                 </span>
                 <span className="font-semibold text-slate-900 mt-0.5 block">
                   {contextBooks(interview.identity)}

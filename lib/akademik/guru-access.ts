@@ -243,7 +243,8 @@ async function ensureGuruFeatureSchemaOnce() {
     CREATE TABLE IF NOT EXISTS nilai_harian_sesi (
       id TEXT PRIMARY KEY,
       kelas_id TEXT NOT NULL REFERENCES kelas(id) ON DELETE CASCADE,
-      mapel_id INTEGER NOT NULL REFERENCES mapel(id),
+      kitab_id INTEGER REFERENCES kitab(id),
+      mapel_id INTEGER REFERENCES mapel(id),
       guru_id INTEGER REFERENCES data_guru(id),
       tahun_ajaran_id INTEGER REFERENCES tahun_ajaran(id),
       tanggal TEXT NOT NULL,
@@ -330,6 +331,7 @@ async function ensureGuruFeatureSchemaOnce() {
       UNIQUE(blok_id, riwayat_pendidikan_id)
     )
   `)
+  await execute('CREATE INDEX IF NOT EXISTS idx_nilai_harian_sesi_kelas_kitab ON nilai_harian_sesi(kelas_id, kitab_id, tanggal)')
   await execute('CREATE INDEX IF NOT EXISTS idx_nilai_harian_sesi_kelas ON nilai_harian_sesi(kelas_id, mapel_id, tanggal)')
   await execute('CREATE INDEX IF NOT EXISTS idx_nilai_harian_detail_sesi ON nilai_harian_detail(sesi_id)')
   try {

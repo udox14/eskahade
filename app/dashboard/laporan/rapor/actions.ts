@@ -51,68 +51,99 @@ async function queryChunkedByIds<T = any>(
   return out
 }
 
-type RaporMapel = {
+type RaporKitab = {
   id: string
-  nama: string
   nama_kitab: string
+  label_mapel: string
 }
 
-async function getRaporMapel(kelasId: string, marhalahId?: string | null) {
+function raporNilaiKey(kitabId: number | null | undefined, mapelId: number | null | undefined): string | null {
+  if (kitabId != null) return String(kitabId)
+  if (mapelId != null) return `legacy:${mapelId}`
+  return null
+}
+
+async function getRaporKitab(kelasId: string, marhalahId?: string | null): Promise<RaporKitab[]> {
   const kelas = await queryOne<any>(
-    'SELECT marhalah_id, tahun_ajaran_id FROM kelas WHERE id = ? LIMIT 1', [kelasId]
+    `SELECT k.marhalah_id, k.tahun_ajaran_id, m.nama AS marhalah_nama
+     FROM kelas k
+     LEFT JOIN marhalah m ON m.id = k.marhalah_id
+     WHERE k.id = ? LIMIT 1`,
+    [kelasId]
   )
   const tahunAjaranIdKelas = kelas?.tahun_ajaran_id ?? null
   const effMarhalahId = marhalahId || kelas?.marhalah_id || null
+  const isMutawassithah = /mutawassithah/i.test(String(kelas?.marhalah_nama || ''))
+
+  if (isMutawassithah && tahunAjaranIdKelas) {
+    try {
+      const assigned = await query<any>(`
+        SELECT DISTINCT kt.id, kt.nama_kitab, COALESCE(mp.nama, '-') AS label_mapel
+        FROM guru_kitab_assignment a
+        JOIN kitab kt ON kt.id = a.kitab_id
+        LEFT JOIN mapel mp ON mp.id = kt.mapel_id
+        WHERE a.kelas_id = ? AND a.tahun_ajaran_id = ? AND a.is_active = 1
+        ORDER BY label_mapel ASC, kt.nama_kitab ASC
+      `, [kelasId, tahunAjaranIdKelas])
+      if (assigned.length) {
+        return assigned.map((k: any) => ({
+          id: String(k.id),
+          nama_kitab: k.nama_kitab || '-',
+          label_mapel: k.label_mapel || '-',
+        }))
+      }
+    } catch {}
+  }
 
   if (effMarhalahId && tahunAjaranIdKelas) {
-    // Satu baris per mapel. Kalau ada pilihan kitab utk kelas ini -> pakai itu,
-    // kalau belum dipilih -> gabung semua judul kitab (default aman).
     const listKitab = await query<any>(`
-      SELECT mp.id, mp.nama,
-        COALESCE(
-          (SELECT kt2.nama_kitab FROM kitab kt2
-             JOIN rapor_kitab_pilihan rkp ON rkp.kitab_id = kt2.id
-             WHERE rkp.kelas_id = ? AND rkp.mapel_id = mp.id LIMIT 1),
-          REPLACE(GROUP_CONCAT(DISTINCT kt.nama_kitab), ',', ', ')
-        ) AS nama_kitab
+      SELECT kt.id, kt.nama_kitab, COALESCE(mp.nama, '-') AS label_mapel
       FROM kitab kt
-      JOIN mapel mp ON mp.id = kt.mapel_id
+      LEFT JOIN mapel mp ON mp.id = kt.mapel_id
       WHERE kt.marhalah_id = ? AND kt.tahun_ajaran_id = ?
-      GROUP BY mp.id, mp.nama
-      ORDER BY mp.nama ASC
-    `, [kelasId, effMarhalahId, tahunAjaranIdKelas])
+      ORDER BY label_mapel ASC, kt.nama_kitab ASC
+    `, [effMarhalahId, tahunAjaranIdKelas])
 
     if (listKitab.length) {
-      return listKitab.map((m: any) => ({
-        id: m.id,
-        nama: m.nama || 'Tanpa Nama',
-        nama_kitab: m.nama_kitab || '-',
-      })) as RaporMapel[]
+      return listKitab.map((k: any) => ({
+        id: String(k.id),
+        nama_kitab: k.nama_kitab || '-',
+        label_mapel: k.label_mapel || '-',
+      }))
     }
   }
 
-  return query<any>(`
-    SELECT mp.id, mp.nama,
-      COALESCE(REPLACE(GROUP_CONCAT(DISTINCT kt.nama_kitab), ',', ', '), '-') AS nama_kitab
+  const fallbackRows = await query<any>(`
+    SELECT DISTINCT
+      na.kitab_id,
+      na.mapel_id,
+      COALESCE(kt.nama_kitab, '-') AS nama_kitab,
+      COALESCE(mp.nama, '-') AS label_mapel
     FROM nilai_akademik na
-    JOIN mapel mp ON mp.id = na.mapel_id
     JOIN riwayat_pendidikan rp ON rp.id = na.riwayat_pendidikan_id
-    JOIN kelas k ON k.id = rp.kelas_id
-    LEFT JOIN kitab kt ON kt.mapel_id = mp.id
-      AND kt.marhalah_id = COALESCE(k.marhalah_id, ?)
-      AND kt.tahun_ajaran_id = COALESCE(k.tahun_ajaran_id, ?)
+    LEFT JOIN kitab kt ON kt.id = na.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, na.mapel_id)
     WHERE rp.kelas_id = ?
-    GROUP BY mp.id, mp.nama
-    ORDER BY mp.nama ASC
-  `, [effMarhalahId || '', tahunAjaranIdKelas || 0, kelasId]).then(rows => rows.map((m: any) => ({
-    id: m.id,
-    nama: m.nama || 'Tanpa Nama',
-    nama_kitab: m.nama_kitab || '-',
-  })))
+    ORDER BY label_mapel ASC, nama_kitab ASC
+  `, [kelasId])
+
+  const out: RaporKitab[] = []
+  const seen = new Set<string>()
+  for (const row of fallbackRows) {
+    const key = raporNilaiKey(row.kitab_id, row.mapel_id)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push({
+      id: key,
+      nama_kitab: row.nama_kitab || '-',
+      label_mapel: row.label_mapel || '-',
+    })
+  }
+  return out
 }
 
 export async function getDaftarCetakRapor(kelasId: string, semester: number) {
-  if (!(await assertKelasAccess([kelasId]))) return { mapel: [], siswa: [] }
+  if (!(await assertKelasAccess([kelasId]))) return { kitab: [], siswa: [] }
   const listSantri = await query<any>(`
     SELECT rp.id AS riwayat_id, rp.santri_id,
            s.nama_lengkap, s.nis,
@@ -126,14 +157,14 @@ export async function getDaftarCetakRapor(kelasId: string, semester: number) {
     ORDER BY s.nama_lengkap
   `, [kelasId])
 
-  if (!listSantri.length) return { mapel: [], siswa: [] }
+  if (!listSantri.length) return { kitab: [], siswa: [] }
 
-  const mapel = await getRaporMapel(kelasId, listSantri[0]?.marhalah_id)
-  const totalMapel = mapel.length
+  const kitab = await getRaporKitab(kelasId, listSantri[0]?.marhalah_id)
+  const totalKitab = kitab.length
   const riwayatIds = listSantri.map((s: any) => s.riwayat_id)
   const nilaiRows = await queryChunkedByIds(riwayatIds, (ph, ids) => ({
     sql: `
-      SELECT riwayat_pendidikan_id, mapel_id, COALESCE(nilai, 0) AS nilai
+      SELECT riwayat_pendidikan_id, kitab_id, mapel_id, COALESCE(nilai, 0) AS nilai
       FROM nilai_akademik
       WHERE riwayat_pendidikan_id IN (${ph}) AND semester = ?
     `,
@@ -142,13 +173,15 @@ export async function getDaftarCetakRapor(kelasId: string, semester: number) {
 
   const nilaiMap = new Map<string, number>()
   nilaiRows.forEach((n: any) => {
-    nilaiMap.set(`${n.riwayat_pendidikan_id}:${n.mapel_id}`, Number(n.nilai) || 0)
+    const key = raporNilaiKey(n.kitab_id, n.mapel_id)
+    if (!key) return
+    nilaiMap.set(`${n.riwayat_pendidikan_id}:${key}`, Number(n.nilai) || 0)
   })
 
   return {
-    mapel,
+    kitab,
     siswa: listSantri.map((s: any) => {
-      const terisi = mapel.reduce((total, m) => total + (nilaiMap.has(`${s.riwayat_id}:${m.id}`) ? 1 : 0), 0)
+      const terisi = kitab.reduce((total, k) => total + (nilaiMap.has(`${s.riwayat_id}:${k.id}`) ? 1 : 0), 0)
 
       return {
         riwayat_id: s.riwayat_id,
@@ -162,8 +195,8 @@ export async function getDaftarCetakRapor(kelasId: string, semester: number) {
         },
         status_nilai: {
           terisi,
-          total: totalMapel,
-          lengkap: totalMapel > 0 && terisi >= totalMapel,
+          total: totalKitab,
+          lengkap: totalKitab > 0 && terisi >= totalKitab,
         },
       }
     }),
@@ -215,11 +248,15 @@ export async function getDataRapor(kelasId: string, semester: number) {
 
   const nilaiAkademik = await queryChunkedByIds(riwayatIds, (ph, ids) => ({
     sql: `
-      SELECT na.riwayat_pendidikan_id, na.mapel_id, mp.nama AS mapel_nama, COALESCE(na.nilai, 0) AS nilai
+      SELECT na.riwayat_pendidikan_id, na.kitab_id, na.mapel_id,
+             COALESCE(kt.nama_kitab, '-') AS kitab_nama,
+             COALESCE(mp.nama, '-') AS label_mapel,
+             COALESCE(na.nilai, 0) AS nilai
       FROM nilai_akademik na
-      JOIN mapel mp ON mp.id = na.mapel_id
+      LEFT JOIN kitab kt ON kt.id = na.kitab_id
+      LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, na.mapel_id)
       WHERE na.riwayat_pendidikan_id IN (${ph}) AND na.semester = ?
-      ORDER BY mp.nama ASC
+      ORDER BY label_mapel ASC, kitab_nama ASC
     `,
     params: [...ids, semester],
   }))
@@ -278,53 +315,69 @@ export async function getDataRapor(kelasId: string, semester: number) {
     ])
   })
 
-  const raporMapelAll = await getRaporMapel(kelasId, listSantri[0]?.marhalah_id)
+  const raporKitabAll = await getRaporKitab(kelasId, listSantri[0]?.marhalah_id)
 
-  // Mapel yang tidak diujiankan (tidak ada satupun nilai > 0 dari seluruh
-  // santri di kelas ini) tidak disertakan dalam rapor.
-  const mapelDiujikan = new Set<string>()
-  const namaByMapel = new Map<string, string>()
+  // Kitab yang tidak diujiankan (tidak ada satupun baris nilai di kelas ini)
+  // tidak disertakan dalam rapor.
+  const kitabDiujikan = new Set<string>()
+  const metaByKey = new Map<string, { nama_kitab: string; label_mapel: string }>()
   nilaiAkademik.forEach((n: any) => {
-    mapelDiujikan.add(String(n.mapel_id))
-    if (!namaByMapel.has(String(n.mapel_id))) namaByMapel.set(String(n.mapel_id), n.mapel_nama)
-  })
-
-  // Mapel diujiankan tapi belum punya kitab di manajemen kitab => tetap
-  // ditampilkan (kitab '-'), supaya tidak ada mapel hilang dari rapor.
-  const adaDiKitab = new Set(raporMapelAll.map((m) => String(m.id)))
-  const tambahan = [...mapelDiujikan]
-    .filter((id) => !adaDiKitab.has(id))
-    .map((id) => ({ id: Number(id), nama: namaByMapel.get(id) || 'Tanpa Nama', nama_kitab: '-' }))
-
-  const raporMapel = [
-    ...raporMapelAll.filter((m) => mapelDiujikan.has(String(m.id))),
-    ...tambahan,
-  ].sort((a, b) => String(a.nama).localeCompare(String(b.nama)))
-
-  // Ambil rata-rata kelas per mapel untuk kolom "Rata-rata Kelas"
-  // Hitung manual dari nilaiAkademik
-  const mapelRataKelas: Record<string, number> = {}
-  const mapelCount: Record<string, number> = {}
-  nilaiAkademik.forEach((n: any) => {
-    if (!mapelRataKelas[n.mapel_id]) {
-      mapelRataKelas[n.mapel_id] = 0
-      mapelCount[n.mapel_id] = 0
+    const key = raporNilaiKey(n.kitab_id, n.mapel_id)
+    if (!key) return
+    kitabDiujikan.add(key)
+    if (!metaByKey.has(key)) {
+      metaByKey.set(key, {
+        nama_kitab: n.kitab_nama || '-',
+        label_mapel: n.label_mapel || '-',
+      })
     }
-    mapelRataKelas[n.mapel_id] += Number(n.nilai) || 0
-    mapelCount[n.mapel_id]++
   })
-  Object.keys(mapelRataKelas).forEach(id => {
-    mapelRataKelas[id] = mapelCount[id] > 0
-      ? parseFloat((mapelRataKelas[id] / mapelCount[id]).toFixed(2))
+
+  // Kitab yang ada nilainya tapi tidak lagi terdaftar di master kitab marhalah ini
+  // tetap ditampilkan supaya tidak ada nilai yang hilang dari rapor.
+  const adaDiMaster = new Set(raporKitabAll.map((k) => k.id))
+  const tambahan: RaporKitab[] = [...kitabDiujikan]
+    .filter((id) => !adaDiMaster.has(id))
+    .map((id) => ({
+      id,
+      nama_kitab: metaByKey.get(id)?.nama_kitab || '-',
+      label_mapel: metaByKey.get(id)?.label_mapel || '-',
+    }))
+
+  const raporKitab = [
+    ...raporKitabAll.filter((k) => kitabDiujikan.has(k.id)),
+    ...tambahan,
+  ].sort((a, b) =>
+    String(a.label_mapel).localeCompare(String(b.label_mapel)) ||
+    String(a.nama_kitab).localeCompare(String(b.nama_kitab))
+  )
+
+  // Hitung rata-rata kelas per kitab untuk kolom "Rata-rata Kelas"
+  const kitabRataKelas: Record<string, number> = {}
+  const kitabCount: Record<string, number> = {}
+  nilaiAkademik.forEach((n: any) => {
+    const key = raporNilaiKey(n.kitab_id, n.mapel_id)
+    if (!key) return
+    if (!kitabRataKelas[key]) {
+      kitabRataKelas[key] = 0
+      kitabCount[key] = 0
+    }
+    kitabRataKelas[key] += Number(n.nilai) || 0
+    kitabCount[key]++
+  })
+  Object.keys(kitabRataKelas).forEach(key => {
+    kitabRataKelas[key] = kitabCount[key] > 0
+      ? parseFloat((kitabRataKelas[key] / kitabCount[key]).toFixed(2))
       : 0
   })
 
   return listSantri.map((s: any) => {
-    const nilaiMap = new Map(
-      nilaiAkademik
-        .filter((n: any) => n.riwayat_pendidikan_id === s.id)
-        .map((n: any) => [n.mapel_id, n])
-    )
+    const nilaiMap = new Map<string, any>()
+    nilaiAkademik.forEach((n: any) => {
+      if (n.riwayat_pendidikan_id !== s.id) return
+      const key = raporNilaiKey(n.kitab_id, n.mapel_id)
+      if (key) nilaiMap.set(key, n)
+    })
     const absen = absenMap.get(s.id) ?? { sakit: 0, izin: 0, alfa: 0 }
 
     return {
@@ -347,13 +400,13 @@ export async function getDataRapor(kelasId: string, semester: number) {
         jumlah_nilai: s.jumlah_nilai ?? 0,
         catatan_wali_kelas: s.catatan_wali_kelas ?? '',
       },
-      nilai: raporMapel.map((m) => {
-        const n: any = nilaiMap.get(m.id)
-        return { 
-          mapel: m.nama || 'Tanpa Nama',
-          kitab: m.nama_kitab || '-',
+      nilai: raporKitab.map((k) => {
+        const n: any = nilaiMap.get(k.id)
+        return {
+          mapel: k.label_mapel || '-',
+          kitab: k.nama_kitab || '-',
           angka: n?.nilai ?? 0,
-          rata_kelas: mapelRataKelas[m.id] ?? 0,
+          rata_kelas: kitabRataKelas[k.id] ?? 0,
         }
       }),
       absen: { sakit: absen.sakit, izin: absen.izin, alfa: absen.alfa },
@@ -574,7 +627,7 @@ export async function updateIdentitasSantriRapor(payload: IdentitasForm) {
 }
 
 export async function getLegerRaporData(kelasId: string, semester: number) {
-  if (!(await assertKelasAccess([kelasId]))) return { mapel: [], siswa: [] }
+  if (!(await assertKelasAccess([kelasId]))) return { kitab: [], siswa: [] }
   const daftar = await getDaftarCetakRapor(kelasId, semester)
   const siswaList = await query<any>(`
     SELECT rp.id AS riwayat_id,
@@ -587,12 +640,12 @@ export async function getLegerRaporData(kelasId: string, semester: number) {
     ORDER BY s.nama_lengkap
   `, [semester, kelasId])
 
-  if (!siswaList.length) return { mapel: daftar.mapel, siswa: [] }
+  if (!siswaList.length) return { kitab: daftar.kitab, siswa: [] }
 
   const riwayatIds = siswaList.map((s: any) => s.riwayat_id)
   const nilaiRows = await queryChunkedByIds(riwayatIds, (ph, ids) => ({
     sql: `
-      SELECT riwayat_pendidikan_id, mapel_id, COALESCE(nilai, 0) AS nilai
+      SELECT riwayat_pendidikan_id, kitab_id, mapel_id, COALESCE(nilai, 0) AS nilai
       FROM nilai_akademik
       WHERE riwayat_pendidikan_id IN (${ph}) AND semester = ?
     `,
@@ -601,15 +654,16 @@ export async function getLegerRaporData(kelasId: string, semester: number) {
 
   const nilaiMap = new Map<string, number>()
   nilaiRows.forEach((n: any) => {
-    nilaiMap.set(`${n.riwayat_pendidikan_id}:${n.mapel_id}`, Number(n.nilai) || 0)
+    const key = raporNilaiKey(n.kitab_id, n.mapel_id)
+    if (key) nilaiMap.set(`${n.riwayat_pendidikan_id}:${key}`, Number(n.nilai) || 0)
   })
 
   return {
-    mapel: daftar.mapel,
+    kitab: daftar.kitab,
     siswa: siswaList.map((s: any) => {
       const nilai: Record<string, number> = {}
-      daftar.mapel.forEach((m: RaporMapel) => {
-        nilai[m.id] = nilaiMap.get(`${s.riwayat_id}:${m.id}`) ?? 0
+      daftar.kitab.forEach((k: RaporKitab) => {
+        nilai[k.id] = nilaiMap.get(`${s.riwayat_id}:${k.id}`) ?? 0
       })
 
       return {
@@ -814,101 +868,6 @@ export async function saveRaporTtdWali(kelasId: string, s: TtdSetting) {
   revalidatePath('/dashboard/laporan/rapor')
   return { success: true, data: { url, x, y, w } }
 }
-
-// ─── PILIHAN KITAB RAPOR ────────────────────────────────────────────────────
-
-type KitabOpsi = { kitab_id: number; nama_kitab: string }
-type MapelKitabPilihan = {
-  mapel_id: number
-  mapel_nama: string
-  selected_kitab_id: number | null   // null = gabung semua judul (default)
-  opsi: KitabOpsi[]
-}
-
-// Daftar mapel yang punya >1 kitab utk kelas ini, beserta pilihan saat ini.
-// Dipakai modal "Atur Kitab Rapor". Mapel berkitab tunggal tidak perlu diatur.
-export async function getKitabPilihanOptions(kelasId: string): Promise<MapelKitabPilihan[]> {
-  if (!(await assertKelasAccess([kelasId]))) return []
-  const kelas = await queryOne<any>(
-    'SELECT marhalah_id, tahun_ajaran_id FROM kelas WHERE id = ? LIMIT 1', [kelasId]
-  )
-  if (!kelas?.marhalah_id || !kelas?.tahun_ajaran_id) return []
-
-  const rows = await query<any>(`
-    SELECT mp.id AS mapel_id, mp.nama AS mapel_nama,
-           kt.id AS kitab_id, kt.nama_kitab,
-           rkp.kitab_id AS selected_kitab_id
-    FROM kitab kt
-    JOIN mapel mp ON mp.id = kt.mapel_id
-    LEFT JOIN rapor_kitab_pilihan rkp
-      ON rkp.kelas_id = ? AND rkp.mapel_id = mp.id
-    WHERE kt.marhalah_id = ? AND kt.tahun_ajaran_id = ?
-    ORDER BY mp.nama ASC, kt.nama_kitab ASC
-  `, [kelasId, kelas.marhalah_id, kelas.tahun_ajaran_id])
-
-  const map = new Map<number, MapelKitabPilihan>()
-  for (const r of rows) {
-    let m = map.get(r.mapel_id)
-    if (!m) {
-      m = {
-        mapel_id: r.mapel_id,
-        mapel_nama: r.mapel_nama || 'Tanpa Nama',
-        selected_kitab_id: r.selected_kitab_id ?? null,
-        opsi: [],
-      }
-      map.set(r.mapel_id, m)
-    }
-    m.opsi.push({ kitab_id: r.kitab_id, nama_kitab: r.nama_kitab || '-' })
-  }
-
-  // Hanya mapel berkitab ganda yang butuh diatur.
-  return Array.from(map.values()).filter(m => m.opsi.length > 1)
-}
-
-// Simpan pilihan kitab per mapel. kitab_id null/0 = hapus pilihan (gabung semua).
-export async function saveKitabPilihan(
-  kelasId: string,
-  selections: { mapel_id: number; kitab_id: number | null }[]
-) {
-  const session = await getSession()
-  if (!session) return { error: 'Sesi login tidak ditemukan.' }
-  if (!(await assertKelasAccess([kelasId]))) {
-    return { error: 'Anda tidak punya akses mengatur kitab rapor untuk kelas ini.' }
-  }
-  if (!selections.length) return { success: true }
-
-  await batch(selections.map(s =>
-    s.kitab_id
-      ? {
-          sql: `INSERT INTO rapor_kitab_pilihan (kelas_id, mapel_id, kitab_id, updated_at)
-                VALUES (?, ?, ?, datetime('now'))
-                ON CONFLICT(kelas_id, mapel_id)
-                DO UPDATE SET kitab_id = excluded.kitab_id, updated_at = datetime('now')`,
-          params: [kelasId, s.mapel_id, s.kitab_id],
-        }
-      : {
-          sql: 'DELETE FROM rapor_kitab_pilihan WHERE kelas_id = ? AND mapel_id = ?',
-          params: [kelasId, s.mapel_id],
-        }
-  ))
-
-  await logActivity({
-    actor: actorFromSession(session),
-    module: 'laporan_rapor',
-    action: 'update',
-    fiturHref: '/dashboard/laporan/rapor',
-    logKind: 'update',
-    entityType: 'rapor_kitab_pilihan',
-    entityId: kelasId,
-    entityLabel: `Kitab rapor kelas ${kelasId}`,
-    summary: `Mengatur pilihan kitab rapor untuk ${selections.length} mapel`,
-    details: { kelas_id: kelasId, selections },
-  })
-
-  revalidatePath('/dashboard/laporan/rapor')
-  return { success: true }
-}
-
 
 export async function getKelasList(tahunAjaranId?: number) {
   const session = await getSession()

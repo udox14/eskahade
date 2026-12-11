@@ -202,7 +202,7 @@ export default function PlottingPengawasPage() {
                 <div className="text-sm">
                   <p className="font-bold mb-1">Persyaratan Belum Terpenuhi:</p>
                   <ul className="list-disc ml-5 space-y-1">
-                    {slotDibutuhkan === 0 && <li>Jadwal Ujian EHB belum diatur (Tidak ada ruangan aktif/mata pelajaran).</li>}
+                    {slotDibutuhkan === 0 && <li>Jadwal Ujian EHB belum diatur (Tidak ada ruangan aktif/jadwal kitab).</li>}
                     {status.total === 0 && <li>Belum ada Pengawas yang terdaftar.</li>}
                   </ul>
                 </div>

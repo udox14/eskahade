@@ -72,7 +72,6 @@ export default function SusulanEhbPage() {
   const filteredList = susulanList.filter(s => 
     s.nama_lengkap.toLowerCase().includes(keyword.toLowerCase()) || 
     s.nama_kelas.toLowerCase().includes(keyword.toLowerCase()) ||
-    s.mapel_nama.toLowerCase().includes(keyword.toLowerCase()) ||
     (s.marhalah_nama || '').toLowerCase().includes(keyword.toLowerCase()) ||
     (s.nama_kitab || '').toLowerCase().includes(keyword.toLowerCase())
   )
@@ -132,15 +131,14 @@ export default function SusulanEhbPage() {
         Tanggal: shortDateWib(row.tanggal),
         Sesi: row.sesi_label || '',
         'Jam Group': row.jam_group || '',
-        'Mata Pelajaran': row.mapel_nama || '',
-        'Nama Kitab': row.nama_kitab || '',
+        Kitab: row.nama_kitab || '',
         'Status Absen': statusAbsenLabel(row.status_absen),
         'Status Susulan': row.is_susulan_done === 1 ? 'Selesai' : 'Belum',
       }))
       const sheet = XLSX.utils.json_to_sheet(data)
       sheet['!cols'] = [
         { wch: 6 }, { wch: 14 }, { wch: 28 }, { wch: 18 }, { wch: 12 }, { wch: 16 },
-        { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 24 },
+        { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 14 }, { wch: 14 },
         { wch: 28 }, { wch: 14 }, { wch: 16 },
       ]
       const wb = XLSX.utils.book_new()
@@ -173,13 +171,12 @@ export default function SusulanEhbPage() {
       const q = keyword.toLowerCase()
       const items = group.items.filter(item => (
         group.marhalahNama.toLowerCase().includes(q) ||
-        item.mapelNama.toLowerCase().includes(q) ||
         item.namaKitab.toLowerCase().includes(q)
       ))
       return { ...group, items }
     })
     .filter(group => group.items.length > 0)
-  const totalMapelRekap = rekapGroups.reduce((sum, group) => sum + group.items.length, 0)
+  const totalKitabRekap = rekapGroups.reduce((sum, group) => sum + group.items.length, 0)
 
   return (
     <div className="max-w-7xl mx-auto pb-20 space-y-6">
@@ -210,7 +207,7 @@ export default function SusulanEhbPage() {
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input 
               type="text" 
-              placeholder={activeTab === 'daftar' ? 'Cari santri, kelas, mapel...' : 'Cari marhalah, mapel, kitab...'} 
+              placeholder={activeTab === 'daftar' ? 'Cari santri, kelas, kitab...' : 'Cari marhalah, kitab...'} 
               value={keyword}
               onChange={e => setKeyword(e.target.value)}
               className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
@@ -223,7 +220,7 @@ export default function SusulanEhbPage() {
             </div>
             {activeTab === 'rekap' && (
               <div className="hidden bg-indigo-100 text-indigo-800 px-3 py-1.5 rounded-lg text-sm font-bold sm:flex items-center gap-2">
-                <BookOpen className="w-4 h-4"/> {totalMapelRekap} Mapel
+                <BookOpen className="w-4 h-4"/> {totalKitabRekap} Kitab
               </div>
             )}
             <button
@@ -264,7 +261,7 @@ export default function SusulanEhbPage() {
                 </th>
                 <th className="px-4 py-3 font-bold">Nama Santri</th>
                 <th className="px-4 py-3 font-bold">Jadwal Asli</th>
-                <th className="px-4 py-3 font-bold">Mata Pelajaran</th>
+                <th className="px-4 py-3 font-bold">Kitab</th>
                 <th className="px-4 py-3 font-bold text-center">Status Absen</th>
                 <th className="px-4 py-3 font-bold text-center">Status Susulan</th>
                 <th className="px-4 py-3 font-bold text-right">Aksi</th>
@@ -297,7 +294,7 @@ export default function SusulanEhbPage() {
                       <p className="text-slate-700 font-medium">{shortDateWib(s.tanggal)}</p>
                     </td>
                     <td className="px-4 py-3">
-                      <span className="bg-indigo-50 text-indigo-700 px-2 py-1 rounded text-xs font-bold">{s.mapel_nama}</span>
+                      <span className="bg-indigo-50 text-indigo-700 px-2 py-1 rounded text-xs font-bold">{s.nama_kitab}</span>
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
@@ -348,14 +345,13 @@ export default function SusulanEhbPage() {
                       <p className="text-xs text-slate-500">{group.pendingTotal} lembar perlu disiapkan dari {group.total} total data susulan</p>
                     </div>
                     <div className="w-fit rounded-lg bg-indigo-50 px-3 py-1.5 text-sm font-bold text-indigo-700">
-                      {group.items.length} mapel
+                      {group.items.length} kitab
                     </div>
                   </div>
                   <div className="overflow-x-auto rounded-xl border">
                     <table className="w-full text-left text-sm">
                       <thead className="bg-slate-50 text-slate-500">
                         <tr>
-                          <th className="px-4 py-3 font-bold">Mata Pelajaran</th>
                           <th className="px-4 py-3 font-bold">Nama Kitab</th>
                           <th className="px-4 py-3 text-center font-bold">Perlu Lembar</th>
                           <th className="px-4 py-3 text-center font-bold">Total Susulan</th>
@@ -366,9 +362,8 @@ export default function SusulanEhbPage() {
                         {group.items.map(item => (
                           <tr key={item.key} className="hover:bg-slate-50">
                             <td className="px-4 py-3">
-                              <p className="font-bold text-slate-800">{item.mapelNama}</p>
+                              <p className="font-bold text-slate-800">{item.namaKitab}</p>
                             </td>
-                            <td className="px-4 py-3 text-slate-600">{item.namaKitab}</td>
                             <td className="px-4 py-3 text-center">
                               <span className="inline-flex min-w-12 justify-center rounded-lg bg-amber-100 px-3 py-1 font-black text-amber-800">
                                 {item.pending}
@@ -510,7 +505,6 @@ function buildRekapGroups(list: any[]) {
     pendingTotal: number
     itemsMap: Map<string, {
       key: string
-      mapelNama: string
       namaKitab: string
       total: number
       pending: number
@@ -521,7 +515,7 @@ function buildRekapGroups(list: any[]) {
   for (const row of list) {
     const marhalahNama = row.marhalah_nama || 'Tanpa Marhalah'
     const marhalahKey = String(row.marhalah_id || marhalahNama)
-    const mapelKey = String(row.mapel_id || row.mapel_nama)
+    const kitabKey = String(row.kitab_id ? `k:${row.kitab_id}` : (row.mapel_id ? `m:${row.mapel_id}` : row.nama_kitab))
     const isDone = row.is_susulan_done === 1
 
     if (!groupMap.has(marhalahKey)) {
@@ -539,10 +533,9 @@ function buildRekapGroups(list: any[]) {
     group.total += 1
     if (!isDone) group.pendingTotal += 1
 
-    if (!group.itemsMap.has(mapelKey)) {
-      group.itemsMap.set(mapelKey, {
-        key: mapelKey,
-        mapelNama: row.mapel_nama || '-',
+    if (!group.itemsMap.has(kitabKey)) {
+      group.itemsMap.set(kitabKey, {
+        key: kitabKey,
         namaKitab: row.nama_kitab || '-',
         total: 0,
         pending: 0,
@@ -550,7 +543,7 @@ function buildRekapGroups(list: any[]) {
       })
     }
 
-    const item = group.itemsMap.get(mapelKey)!
+    const item = group.itemsMap.get(kitabKey)!
     item.total += 1
     if (isDone) item.done += 1
     else item.pending += 1
@@ -563,6 +556,6 @@ function buildRekapGroups(list: any[]) {
       marhalahNama: group.marhalahNama,
       total: group.total,
       pendingTotal: group.pendingTotal,
-      items: Array.from(group.itemsMap.values()).sort((a, b) => a.mapelNama.localeCompare(b.mapelNama)),
+      items: Array.from(group.itemsMap.values()).sort((a, b) => a.namaKitab.localeCompare(b.namaKitab)),
     }))
 }

@@ -100,11 +100,11 @@ async function main(){
  check(timeLabel(['maghrib','shubuh','ashar'])==='Semua waktu');
  check(timeLabel(['maghrib','ashar','ashar'])==='Ashar dan Maghrib');
  check(timeLabel(['shubuh'])==='Shubuh');
- assignments.push({...assignments[0],id:3,kitab_id:3,kitab_nama:'Kitab C',mapel_nama:'Mapel C'});
+ assignments.push({...assignments[0],id:3,kitab_id:3,kitab_nama:'Kitab C',mapel_nama:''});
  const aggregated=(await actions.getTeacherCandidates(1)).find(t=>t.id===1);
  const summary=classContext(aggregated,'k1');
  check(summary.kitab_nama==='Kitab A; Kitab C');check(summary.sesi==='Shubuh dan Maghrib');
- check(summary.key==='k1'&&summary.hari==='');check(contextBooks(summary)==='Kitab A / Mapel A; Kitab C / Mapel C');check(classContext(aggregated,'invalid')===null);
+ check(summary.key==='k1'&&summary.hari==='');check(contextBooks(summary)==='Kitab A; Kitab C');check(classContext(aggregated,'invalid')===null);
  const weekly=(await actions.getTeacherCandidates(1)).find(t=>t.id===3);
  check(weekly.classes[0].id==='k2'&&weekly.classes[0].sessions[0]==='maghrib');
  const autoActivity=await actions.createActivity('Auto context',1,[1,3]);check(autoActivity.ok);

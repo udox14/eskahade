@@ -11,7 +11,7 @@ import { GuruExportButton } from '@/components/akademik/guru-export-button'
 import {
   getNilaiHarianInitialData,
   getNilaiHarianInputData,
-  getNilaiHarianMapelHome,
+  getNilaiHarianKitabHome,
   getNilaiHarianRekapData,
   getNilaiHarianSesi,
   hapusNilaiHarianSesi,
@@ -22,12 +22,12 @@ const HISTORY_KEY = '__nilai_harian_step'
 const NEW_SESI = '__new__'
 
 type TabKey = 'input' | 'rekap'
-type RekapView = 'sesi' | 'mapel' | 'semua'
+type RekapView = 'sesi' | 'kitab' | 'semua'
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 type HistorySnapshot = {
   kelasId: string
-  mapelId: number | null
+  kitabId: number | null
   sesiId: string | null
   view: TabKey
   rekapView: RekapView
@@ -55,8 +55,8 @@ export default function NilaiHarianContent() {
   const [tab, setTab] = useState<TabKey>('input')
   const [kelasList, setKelasList] = useState<any[]>([])
   const [kelasId, setKelasId] = useState('')
-  const [mapelList, setMapelList] = useState<any[]>([])
-  const [mapelId, setMapelId] = useState<number | null>(null)
+  const [kitabList, setKitabList] = useState<any[]>([])
+  const [kitabId, setKitabId] = useState<number | null>(null)
   const [sesiList, setSesiList] = useState<any[]>([])
   const [sesiId, setSesiId] = useState<string | null>(null)
   const [santri, setSantri] = useState<any[]>([])
@@ -69,16 +69,16 @@ export default function NilaiHarianContent() {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
 
   const [rekapView, setRekapView] = useState<RekapView>('sesi')
-  const [rekapMapelFilter, setRekapMapelFilter] = useState('')
+  const [rekapKitabFilter, setRekapKitabFilter] = useState('')
   const [rekapSesiId, setRekapSesiId] = useState('')
-  const [rekapMapelId, setRekapMapelId] = useState('')
+  const [rekapKitabId, setRekapKitabId] = useState('')
   const [rekapData, setRekapData] = useState<any>(null)
   const [rekapLoading, setRekapLoading] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [editingSesi, setEditingSesi] = useState(false)
 
   const kelasIdRef = useRef('')
-  const mapelIdRef = useRef<number | null>(null)
+  const kitabIdRef = useRef<number | null>(null)
   const sesiIdRef = useRef<string | null>(null)
   const formRef = useRef(form)
   const nilaiRef = useRef(nilai)
@@ -94,7 +94,7 @@ export default function NilaiHarianContent() {
   const inputFetchSeqRef = useRef(0)
 
   kelasIdRef.current = kelasId
-  mapelIdRef.current = mapelId
+  kitabIdRef.current = kitabId
   sesiIdRef.current = sesiId
   formRef.current = form
   nilaiRef.current = nilai
@@ -102,35 +102,35 @@ export default function NilaiHarianContent() {
   tabRef.current = tab
   rekapViewRef.current = rekapView
 
-  const step = !kelasId || !mapelId ? 'home' : !sesiId ? 'sesi' : 'input'
-  const selectedMapel = mapelList.find((m: any) => m.id === mapelId)
+  const step = !kelasId || !kitabId ? 'home' : !sesiId ? 'sesi' : 'input'
+  const selectedKitab = kitabList.find((k: any) => k.id === kitabId)
   const selectedSesi = sesiList.find((s: any) => s.id === sesiId)
 
   const draftKey = useMemo(() => {
-    if (!kelasId || !mapelId || !sesiId) return ''
+    if (!kelasId || !kitabId || !sesiId) return ''
     return `nilai-harian-draft:${kelasId}:${sesiId === NEW_SESI ? 'new' : sesiId}`
-  }, [kelasId, mapelId, sesiId])
+  }, [kelasId, kitabId, sesiId])
 
-  const makeScope = (kelasId: string, mapelId: number | null, sesiId: string | null) => {
-    if (!kelasId || !mapelId || !sesiId) return null
+  const makeScope = (kelasId: string, kitabId: number | null, sesiId: string | null) => {
+    if (!kelasId || !kitabId || !sesiId) return null
     const isNew = sesiId === NEW_SESI
     return {
       key: `nilai-harian:${kelasId}:${isNew ? 'new' : sesiId}`,
       kelasId,
-      mapelId,
+      kitabId,
       sesiId: isNew ? null : sesiId,
       isNew,
     }
   }
 
   const scope = useMemo(
-    () => makeScope(kelasId, mapelId, sesiId),
-    [kelasId, mapelId, sesiId]
+    () => makeScope(kelasId, kitabId, sesiId),
+    [kelasId, kitabId, sesiId]
   )
 
   const makeSnapshot = (overrides: Partial<HistorySnapshot> = {}): HistorySnapshot => ({
     kelasId: overrides.kelasId !== undefined ? overrides.kelasId : kelasIdRef.current,
-    mapelId: overrides.mapelId !== undefined ? overrides.mapelId : mapelIdRef.current,
+    kitabId: overrides.kitabId !== undefined ? overrides.kitabId : kitabIdRef.current,
     sesiId: overrides.sesiId !== undefined ? overrides.sesiId : sesiIdRef.current,
     view: overrides.view !== undefined ? overrides.view : tabRef.current,
     rekapView: overrides.rekapView !== undefined ? overrides.rekapView : rekapViewRef.current,
@@ -141,10 +141,10 @@ export default function NilaiHarianContent() {
     if (!raw || typeof raw !== 'object') return null
     return {
       kelasId: typeof raw.kelasId === 'string' ? raw.kelasId : '',
-      mapelId: typeof raw.mapelId === 'number' ? raw.mapelId : null,
+      kitabId: typeof raw.kitabId === 'number' ? raw.kitabId : null,
       sesiId: typeof raw.sesiId === 'string' ? raw.sesiId : null,
       view: raw.view === 'rekap' ? 'rekap' : 'input',
-      rekapView: raw.rekapView === 'mapel' || raw.rekapView === 'semua' ? raw.rekapView : 'sesi',
+      rekapView: raw.rekapView === 'kitab' || raw.rekapView === 'semua' ? raw.rekapView : 'sesi',
     }
   }
 
@@ -180,7 +180,7 @@ export default function NilaiHarianContent() {
     if (!readHistory()) {
       writeHistory({
         kelasId,
-        mapelId: null,
+        kitabId: null,
         sesiId: null,
         view: 'input',
         rekapView: 'sesi',
@@ -196,7 +196,7 @@ export default function NilaiHarianContent() {
       const snapshot = readHistory()
       if (!snapshot) return
       if (snapshot.kelasId && snapshot.kelasId !== kelasIdRef.current) setKelasId(snapshot.kelasId)
-      setMapelId(snapshot.mapelId)
+      setKitabId(snapshot.kitabId)
       setSesiId(snapshot.sesiId)
       setTab(snapshot.view)
       setRekapView(snapshot.rekapView)
@@ -212,16 +212,16 @@ export default function NilaiHarianContent() {
 
   useEffect(() => {
     if (!kelasId) {
-      setMapelList([])
+      setKitabList([])
       setSesiList([])
       return
     }
-    if (!mapelId) {
-      getNilaiHarianMapelHome(kelasId).then(setMapelList)
+    if (!kitabId) {
+      getNilaiHarianKitabHome(kelasId).then(setKitabList)
     } else {
-      getNilaiHarianSesi(kelasId, mapelId).then(setSesiList)
+      getNilaiHarianSesi(kelasId, kitabId).then(setSesiList)
     }
-  }, [kelasId, mapelId])
+  }, [kelasId, kitabId])
 
   const clearAutosaveTimer = (key: string) => {
     const timer = autosaveTimersRef.current.get(key)
@@ -254,7 +254,7 @@ export default function NilaiHarianContent() {
     try {
       const res = await simpanNilaiHarian({
         kelasId: target.kelasId,
-        mapelId: target.mapelId,
+        kitabId: target.kitabId,
         sesiId: target.sesiId,
         tanggal: formRef.current.tanggal,
         namaSesi: formRef.current.namaSesi.trim(),
@@ -271,7 +271,7 @@ export default function NilaiHarianContent() {
         try { sessionStorage.removeItem(`nilai-harian-draft:${target.kelasId}:new`) } catch {}
         setSesiId(realSesiId)
         writeHistory(makeSnapshot({ sesiId: realSesiId }), true)
-        getNilaiHarianSesi(target.kelasId, target.mapelId).then(setSesiList)
+        getNilaiHarianSesi(target.kelasId, target.kitabId).then(setSesiList)
         rekapCacheRef.current.clear()
         setDirty(false)
         setSaveStatus('saved')
@@ -331,7 +331,7 @@ export default function NilaiHarianContent() {
   }, [sesiId])
 
   useEffect(() => {
-    if (!kelasId || !mapelId || !sesiId) return
+    if (!kelasId || !kitabId || !sesiId) return
     const seq = ++inputFetchSeqRef.current
     const isNew = sesiId === NEW_SESI
     const draftKey = `nilai-harian-draft:${kelasId}:${isNew ? 'new' : sesiId}`
@@ -350,7 +350,7 @@ export default function NilaiHarianContent() {
         const raw = sessionStorage.getItem(draftKey)
         if (!raw) return
         const parsed = JSON.parse(raw)
-        const target = makeScope(kelasId, mapelId, sesiId)
+        const target = makeScope(kelasId, kitabId, sesiId)
         if (!target) return
         if (parsed?.form && typeof parsed.form === 'object') {
           setForm({
@@ -377,7 +377,7 @@ export default function NilaiHarianContent() {
         toast.info('Draft nilai dipulihkan')
       } catch {}
     })
-  }, [kelasId, mapelId, sesiId])
+  }, [kelasId, kitabId, sesiId])
 
   useEffect(() => {
     if (!draftKey || !dirty) return
@@ -440,19 +440,19 @@ export default function NilaiHarianContent() {
 
   const selectKelas = (nextKelasId: string) => {
     setKelasId(nextKelasId)
-    setMapelId(null)
+    setKitabId(null)
     setSesiId(null)
     setSantri([])
     setNilai({})
     setRekapData(null)
     rekapCacheRef.current.clear()
-    writeHistory(makeSnapshot({ kelasId: nextKelasId, mapelId: null, sesiId: null }), true)
+    writeHistory(makeSnapshot({ kelasId: nextKelasId, kitabId: null, sesiId: null }), true)
   }
 
-  const selectMapel = (nextMapelId: number) => {
-    setMapelId(nextMapelId)
+  const selectKitab = (nextKitabId: number) => {
+    setKitabId(nextKitabId)
     setSesiId(null)
-    pushHistory({ mapelId: nextMapelId, sesiId: null })
+    pushHistory({ kitabId: nextKitabId, sesiId: null })
   }
 
   const selectSesi = (nextSesiId: string) => {
@@ -473,7 +473,7 @@ export default function NilaiHarianContent() {
       return
     }
     if (step === 'input') setSesiId(null)
-    else if (step === 'sesi') setMapelId(null)
+    else if (step === 'sesi') setKitabId(null)
   }
 
   const switchTab = (next: TabKey) => {
@@ -483,8 +483,8 @@ export default function NilaiHarianContent() {
   const switchRekapView = (next: RekapView) => {
     setRekapView(next)
     setRekapSesiId('')
-    setRekapMapelId('')
-    if (next !== 'sesi') setRekapMapelFilter('')
+    setRekapKitabId('')
+    if (next !== 'sesi') setRekapKitabFilter('')
   }
 
   const handleDeleteSesi = async (sesi: any) => {
@@ -493,42 +493,42 @@ export default function NilaiHarianContent() {
     if ('error' in res) return toast.error(res.error)
     toast.success(`Sesi "${sesi.nama_sesi}" dihapus`)
     rekapCacheRef.current.clear()
-    setSesiList(await getNilaiHarianSesi(kelasId, mapelId ?? undefined))
+    setSesiList(await getNilaiHarianSesi(kelasId, kitabId ?? undefined))
   }
 
   const rekapCacheRef = useRef(new Map<string, any>())
 
   useEffect(() => {
     if (tab !== 'rekap' || !kelasId) return
-    const filterMapel = rekapView === 'sesi' ? (rekapMapelFilter ? Number(rekapMapelFilter) : undefined) : undefined
-    const selectedMapelForView = rekapView === 'mapel' ? (rekapMapelId ? Number(rekapMapelId) : undefined) : undefined
-    const requestedKey = `${kelasId}|${rekapView}|${rekapSesiId || ''}|${filterMapel ?? selectedMapelForView ?? ''}`
+    const filterKitab = rekapView === 'sesi' ? (rekapKitabFilter ? Number(rekapKitabFilter) : undefined) : undefined
+    const selectedKitabForView = rekapView === 'kitab' ? (rekapKitabId ? Number(rekapKitabId) : undefined) : undefined
+    const requestedKey = `${kelasId}|${rekapView}|${rekapSesiId || ''}|${filterKitab ?? selectedKitabForView ?? ''}`
     const cached = rekapCacheRef.current.get(requestedKey)
     if (cached) {
       setRekapData(cached)
       return
     }
     setRekapLoading(true)
-    getNilaiHarianRekapData(kelasId, rekapView, rekapSesiId || undefined, filterMapel ?? selectedMapelForView)
+    getNilaiHarianRekapData(kelasId, rekapView, rekapSesiId || undefined, filterKitab ?? selectedKitabForView)
       .then(data => {
         setRekapData(data)
         if (data && !('error' in data)) {
           rekapCacheRef.current.set(requestedKey, data)
           if (data.selectedSesiId) {
-            const canonicalKey = `${kelasId}|${rekapView}|${data.selectedSesiId}|${filterMapel ?? selectedMapelForView ?? ''}`
+            const canonicalKey = `${kelasId}|${rekapView}|${data.selectedSesiId}|${filterKitab ?? selectedKitabForView ?? ''}`
             rekapCacheRef.current.set(canonicalKey, data)
             setRekapSesiId(data.selectedSesiId)
           }
-          if (data.selectedMapelId != null && rekapView === 'mapel') {
-            const canonicalKey = `${kelasId}|${rekapView}||${data.selectedMapelId}`
+          if (data.selectedKitabId != null && rekapView === 'kitab') {
+            const canonicalKey = `${kelasId}|${rekapView}||${data.selectedKitabId}`
             rekapCacheRef.current.set(canonicalKey, data)
-            setRekapMapelId(String(data.selectedMapelId))
+            setRekapKitabId(String(data.selectedKitabId))
           }
         }
       })
       .catch(() => setRekapData({ error: 'Gagal memuat rekap.' }))
       .finally(() => setRekapLoading(false))
-  }, [kelasId, tab, rekapView, rekapMapelFilter, rekapSesiId, rekapMapelId])
+  }, [kelasId, tab, rekapView, rekapKitabFilter, rekapSesiId, rekapKitabId])
 
   const filteredSantri = useMemo(() => {
     const needle = santriSearch.trim().toLowerCase()
@@ -544,9 +544,9 @@ export default function NilaiHarianContent() {
   const exportAction = <GuruExportButton module="nilai" kelasId={kelasId}
     kelasNama={kelasList.find(k => String(k.id) === kelasId)?.nama_kelas ?? ''}
     tahunAjaran={kelasList.find(k => String(k.id) === kelasId)?.tahun_ajaran_nama ?? ''}
-    mapelId={tab === 'rekap' ? rekapView === 'semua' ? null : rekapView === 'mapel'
-      ? Number(rekapMapelId) || rekapData?.selectedMapelId
-      : Number(rekapMapelFilter) || rekapData?.selectedSesi?.mapel_id : mapelId}
+    kitabId={tab === 'rekap' ? rekapView === 'semua' ? null : rekapView === 'kitab'
+      ? Number(rekapKitabId) || rekapData?.selectedKitabId
+      : Number(rekapKitabFilter) || rekapData?.selectedSesi?.kitab_id : kitabId}
     sesiId={tab === 'rekap' ? rekapView === 'sesi' ? rekapSesiId || rekapData?.selectedSesiId : null : sesiId === NEW_SESI ? null : sesiId}
     getBlocked={() => dirty || saving || saveStatus === 'error' || metadataDirtyRef.current ||
       autosaveInFlightRef.current.size > 0 || Array.from(pendingChangesRef.current.values()).some(p => p.size > 0)} />
@@ -556,14 +556,14 @@ export default function NilaiHarianContent() {
       {step === 'home' && tab === 'input' && (
         <DashboardPageHeader
           title="Nilai Harian"
-          description="Pilih mapel, lalu buka atau buat sesi penilaian. Nilai tersimpan otomatis."
+          description="Pilih kitab, lalu buka atau buat sesi penilaian. Nilai tersimpan otomatis."
           action={kelasId ? exportAction : undefined} className="flex-row [&>div:last-child]:w-auto"
         />
       )}
       {step === 'home' && tab === 'rekap' && (
         <DashboardPageHeader
           title="Nilai Harian"
-          description="Rekap nilai per sesi, per mapel, dan keseluruhan lengkap dengan analitik."
+          description="Rekap nilai per sesi, per kitab, dan keseluruhan lengkap dengan analitik."
           action={kelasId ? exportAction : undefined} className="flex-row [&>div:last-child]:w-auto"
         />
       )}
@@ -573,10 +573,10 @@ export default function NilaiHarianContent() {
           <div className="min-w-0">
             <button onClick={goBack} className="mb-1.5 inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700">
               <ArrowLeft className="h-4 w-4" />
-              {tab === 'rekap' ? 'Kembali ke Input' : step === 'sesi' ? 'Daftar Mapel' : selectedMapel?.nama || 'Kembali'}
+              {tab === 'rekap' ? 'Kembali ke Input' : step === 'sesi' ? 'Daftar Kitab' : selectedKitab?.nama || 'Kembali'}
             </button>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-              {selectedMapel && <Crumb on>{selectedMapel.nama}</Crumb>}
+              {selectedKitab && <Crumb on>{selectedKitab.nama}</Crumb>}
               {step === 'input' && tab === 'input' && (
                 <>
                   <Sep />
@@ -585,7 +585,7 @@ export default function NilaiHarianContent() {
               )}
               {tab === 'rekap' && (
                 <>
-                  {selectedMapel && <Sep />}
+                  {selectedKitab && <Sep />}
                   <span className="font-bold text-slate-900">Rekap</span>
                 </>
               )}
@@ -629,22 +629,21 @@ export default function NilaiHarianContent() {
 
           {kelasId && (
             <div className="grid gap-3 sm:grid-cols-2">
-              {mapelList.map((m: any) => (
-                <button key={m.id} onClick={() => selectMapel(m.id)} className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
+              {kitabList.map((k: any) => (
+                <button key={k.id} onClick={() => selectKitab(k.id)} className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md">
                   <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600"><BookOpen className="h-6 w-6" /></div>
                   <div className="min-w-0 flex-1">
-                    <h2 className="font-bold text-slate-900">{m.nama}</h2>
-                    <p className="truncate text-xs italic text-slate-500">{m.nama_kitab}</p>
+                    <h2 className="font-bold text-slate-900">{k.nama}</h2>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="text-xs font-bold text-emerald-700">{m.total_sesi} sesi</p>
+                    <p className="text-xs font-bold text-emerald-700">{k.total_sesi} sesi</p>
                     <ChevronRight className="ml-auto h-5 w-5 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-emerald-500" />
                   </div>
                 </button>
               ))}
-              {mapelList.length === 0 && (
+              {kitabList.length === 0 && (
                 <div className="col-span-full rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-400">
-                  Belum ada mapel berkitab untuk kelas ini.
+                  Belum ada kitab untuk kelas ini.
                 </div>
               )}
             </div>
@@ -658,7 +657,7 @@ export default function NilaiHarianContent() {
             <div className="rounded-xl bg-emerald-100 p-2.5"><Plus className="h-5 w-5" /></div>
             <div className="flex-1">
               <h2 className="font-bold">Buat Sesi Baru</h2>
-              <p className="text-xs text-emerald-600">Mulai penilaian baru untuk {selectedMapel?.nama || 'mapel ini'}</p>
+              <p className="text-xs text-emerald-600">Mulai penilaian baru untuk {selectedKitab?.nama || 'kitab ini'}</p>
             </div>
             <ChevronRight className="h-5 w-5" />
           </button>
@@ -679,7 +678,7 @@ export default function NilaiHarianContent() {
                     <div className="shrink-0 rounded-xl bg-slate-50 p-2.5 text-slate-500"><CalendarDays className="h-5 w-5" /></div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-bold text-slate-900">{s.nama_sesi}</p>
-                      <p className="text-xs text-slate-400">{s.tanggal} · {s.mapel_nama}</p>
+                      <p className="text-xs text-slate-400">{s.tanggal} · {s.kitab_nama}</p>
                       <div className="mt-1 flex flex-wrap gap-1.5">
                         <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">KKM {s.kkm || 0}</span>
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">{s.total_nilai || 0} nilai terisi</span>
@@ -696,7 +695,7 @@ export default function NilaiHarianContent() {
           ))}
           {sesiList.length === 0 && (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center text-sm font-semibold text-slate-400">
-              Belum ada sesi penilaian untuk {selectedMapel?.nama}. Buat sesi baru untuk mulai.
+              Belum ada sesi penilaian untuk {selectedKitab?.nama}. Buat sesi baru untuk mulai.
             </div>
           )}
         </div>
@@ -870,7 +869,7 @@ export default function NilaiHarianContent() {
                 <div className="flex rounded-lg bg-slate-100 p-1">
                   {([
                     { id: 'sesi', label: 'Per Sesi' },
-                    { id: 'mapel', label: 'Per Mapel' },
+                    { id: 'kitab', label: 'Per Kitab' },
                     { id: 'semua', label: 'Keseluruhan' },
                   ] as { id: RekapView; label: string }[]).map(item => (
                     <button key={item.id} onClick={() => switchRekapView(item.id)} className={`flex-1 rounded-md px-3 py-2 text-sm font-bold ${rekapView === item.id ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-500'}`}>
@@ -892,15 +891,15 @@ export default function NilaiHarianContent() {
                 <div className="space-y-4">
                   <div className="grid gap-3 rounded-xl border bg-white p-4 shadow-sm md:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Filter mapel</label>
+                      <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Filter kitab</label>
                       <select
-                        value={rekapMapelFilter}
-                        onChange={e => { setRekapMapelFilter(e.target.value); setRekapSesiId('') }}
+                        value={rekapKitabFilter}
+                        onChange={e => { setRekapKitabFilter(e.target.value); setRekapSesiId('') }}
                         className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
                       >
-                        <option value="">Semua mapel</option>
-                        {rekapData.mapelList.map((m: any) => (
-                          <option key={m.mapel_id} value={m.mapel_id}>{m.mapel_nama}</option>
+                        <option value="">Semua kitab</option>
+                        {rekapData.kitabList.map((k: any) => (
+                          <option key={k.kitab_id} value={k.kitab_id}>{k.kitab_nama}</option>
                         ))}
                       </select>
                     </div>
@@ -912,7 +911,7 @@ export default function NilaiHarianContent() {
                         className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
                       >
                         {rekapData.sesiList.map((s: any) => (
-                          <option key={s.id} value={s.id}>{s.mapel_nama} — {s.nama_sesi} ({s.tanggal})</option>
+                          <option key={s.id} value={s.id}>{s.kitab_nama} — {s.nama_sesi} ({s.tanggal})</option>
                         ))}
                       </select>
                     </div>
@@ -921,7 +920,7 @@ export default function NilaiHarianContent() {
                   {rekapData.selectedSesi && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 px-4 py-3">
                       <h2 className="font-bold text-emerald-900">{rekapData.selectedSesi.nama_sesi}</h2>
-                      <span className="text-xs font-semibold text-emerald-700">{rekapData.selectedSesi.mapel_nama}</span>
+                      <span className="text-xs font-semibold text-emerald-700">{rekapData.selectedSesi.kitab_nama}</span>
                       <span className="text-xs font-semibold text-emerald-700">{rekapData.selectedSesi.tanggal}</span>
                       <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700">KKM {rekapData.selectedSesi.kkm}</span>
                       <span className="ml-auto text-xs font-bold text-emerald-800">{rekapData.stats.count} dari {rekapData.santriList.length} santri dinilai</span>
@@ -994,26 +993,25 @@ export default function NilaiHarianContent() {
                     </div>
                   </div>
                 </div>
-              ) : rekapView === 'mapel' ? (
+              ) : rekapView === 'kitab' ? (
                 <div className="space-y-4">
                   <div className="rounded-xl border bg-white p-4 shadow-sm">
-                    <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Pilih mapel</label>
+                    <label className="mb-1 block text-xs font-bold uppercase text-slate-500">Pilih kitab</label>
                     <select
-                      value={rekapMapelId}
-                      onChange={e => setRekapMapelId(e.target.value)}
+                      value={rekapKitabId}
+                      onChange={e => setRekapKitabId(e.target.value)}
                       className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold outline-none focus:ring-2 focus:ring-emerald-500"
                     >
-                      {rekapData.mapelList.map((m: any) => (
-                        <option key={m.mapel_id} value={m.mapel_id}>{m.mapel_nama}</option>
+                      {rekapData.kitabList.map((k: any) => (
+                        <option key={k.kitab_id} value={k.kitab_id}>{k.kitab_nama}</option>
                       ))}
                     </select>
                   </div>
 
-                  {rekapData.selectedMapel && (
+                  {rekapData.selectedKitab && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-emerald-100 bg-emerald-50/70 px-4 py-3">
-                      <h2 className="font-bold text-emerald-900">{rekapData.selectedMapel.mapel_nama}</h2>
-                      <span className="text-xs italic text-emerald-700">{rekapData.selectedMapel.nama_kitab}</span>
-                      <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700">{rekapData.selectedMapel.total_sesi} sesi</span>
+                      <h2 className="font-bold text-emerald-900">{rekapData.selectedKitab.kitab_nama}</h2>
+                      <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700">{rekapData.selectedKitab.total_sesi} sesi</span>
                     </div>
                   )}
 
@@ -1071,13 +1069,13 @@ export default function NilaiHarianContent() {
                   <div className="grid gap-4 lg:grid-cols-2">
                     <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
                       <div className="flex items-center gap-2 border-b bg-slate-50 px-4 py-3 font-bold text-slate-800">
-                        <TrendingUp className="h-4 w-4 text-emerald-600" /> Statistik per Mapel
+                        <TrendingUp className="h-4 w-4 text-emerald-600" /> Statistik per Kitab
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[560px] text-xs">
                           <thead className="bg-white text-slate-500">
                             <tr>
-                              <th className="px-3 py-2 text-left">Mapel</th>
+                              <th className="px-3 py-2 text-left">Kitab</th>
                               <th className="px-3 py-2 text-center">Sesi</th>
                               <th className="px-3 py-2 text-center">N</th>
                               <th className="px-3 py-2 text-center">Rata</th>
@@ -1088,11 +1086,10 @@ export default function NilaiHarianContent() {
                             </tr>
                           </thead>
                           <tbody className="divide-y">
-                            {rekapData.perMapel.map((row: any) => (
-                              <tr key={row.mapel_id} className="hover:bg-slate-50">
+                            {rekapData.perKitab.map((row: any) => (
+                              <tr key={row.kitab_id} className="hover:bg-slate-50">
                                 <td className="px-3 py-2">
-                                  <p className="font-semibold text-slate-800">{row.mapel_nama}</p>
-                                  <p className="truncate text-[10px] italic text-slate-400">{row.nama_kitab}</p>
+                                  <p className="font-semibold text-slate-800">{row.kitab_nama}</p>
                                 </td>
                                 <td className="px-3 py-2 text-center font-mono">{row.total_sesi}</td>
                                 <td className="px-3 py-2 text-center font-mono">{row.count}</td>

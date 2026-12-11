@@ -1,7 +1,7 @@
 'use server'
 
 import { query, execute, batch } from '@/lib/db'
-import { getCachedMapelAll, getCachedMarhalahList } from '@/lib/cache/master'
+import { getCachedMarhalahList } from '@/lib/cache/master'
 import { getSession, hasAnyRole } from '@/lib/auth/session'
 import { getOwnKelasIds } from '@/lib/akademik/guru-access'
 import { assertCrud } from '@/lib/auth/crud'
@@ -159,21 +159,20 @@ export async function getDataGrading(kelasId: string) {
   const riwayatIds = listSantri.map((s: any) => s.id)
   const ph = riwayatIds.map(() => '?').join(',')
 
-  const mapelRef = await getCachedMapelAll()
-  const mapelIlmuAlatIds = mapelRef
-    .filter((m: any) => m.nama.toLowerCase().includes('nahwu') || m.nama.toLowerCase().includes('sharaf'))
-    .map((m: any) => m.id)
-
-  let listNilai: any[] = []
-  if (mapelIlmuAlatIds.length > 0) {
-    const phm = mapelIlmuAlatIds.map(() => '?').join(',')
-    listNilai = await query<any>(`
-      SELECT riwayat_pendidikan_id, mapel_id, nilai, semester
-      FROM nilai_akademik
-      WHERE riwayat_pendidikan_id IN (${ph})
-        AND mapel_id IN (${phm})
-    `, [...riwayatIds, ...mapelIlmuAlatIds])
-  }
+  // Rekomendasi grading berdasarkan nilai kitab berlabel Ilmu Alat (Nahwu / Sharaf),
+  // mendukung baik data baru (kitab_id) maupun data historis (mapel_id).
+  const listNilai = await query<any>(`
+    SELECT na.riwayat_pendidikan_id, na.kitab_id, na.mapel_id, na.nilai, na.semester
+    FROM nilai_akademik na
+    LEFT JOIN kitab kt ON kt.id = na.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, na.mapel_id)
+    WHERE na.riwayat_pendidikan_id IN (${ph})
+      AND (
+        LOWER(COALESCE(mp.nama, '')) LIKE '%nahwu%'
+        OR LOWER(COALESCE(mp.nama, '')) LIKE '%sharaf%'
+        OR LOWER(COALESCE(mp.nama, '')) LIKE '%shorof%'
+      )
+  `, riwayatIds)
 
   return listSantri.map((s: any) => {
     const myGrades = listNilai.filter((n: any) => n.riwayat_pendidikan_id === s.id)

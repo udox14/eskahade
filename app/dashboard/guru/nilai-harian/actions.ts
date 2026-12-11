@@ -12,7 +12,7 @@ import {
   getSantriForKelas,
 } from '@/lib/akademik/guru-access'
 
-export type NilaiHarianRekapView = 'sesi' | 'mapel' | 'semua'
+export type NilaiHarianRekapView = 'sesi' | 'kitab' | 'semua'
 
 export type NilaiHarianStats = {
   count: number
@@ -83,80 +83,127 @@ export async function getNilaiHarianInitialData() {
   return { kelas }
 }
 
-export async function getNilaiHarianMapelHome(kelasId: string) {
+export async function getNilaiHarianKitabHome(kelasId: string) {
   const session = await getSession()
   if (!session || !(await canAccessKelas(session, kelasId))) return []
   await ensureGuruFeatureSchema()
 
-  const kelas = await queryOne<{ marhalah_id: number | null; tahun_ajaran_id: number | null }>(
-    'SELECT marhalah_id, tahun_ajaran_id FROM kelas WHERE id = ?',
+  const kelas = await queryOne<{
+    marhalah_id: number | null
+    tahun_ajaran_id: number | null
+    marhalah_nama: string | null
+  }>(
+    `SELECT k.marhalah_id, k.tahun_ajaran_id, m.nama AS marhalah_nama
+     FROM kelas k
+     LEFT JOIN marhalah m ON m.id = k.marhalah_id
+     WHERE k.id = ?`,
     [kelasId]
   )
   if (!kelas) return []
 
-  const mapelMap = new Map<number, { id: number; nama: string; nama_kitab: string }>()
+  const kitabMap = new Map<number, { id: number; nama: string }>()
+  const isMutawassithah = /mutawassithah/i.test(String(kelas.marhalah_nama || ''))
 
-  if (kelas.marhalah_id && kelas.tahun_ajaran_id) {
-    const rows = await query<{ id: number; nama: string; nama_kitab: string }>(`
-      SELECT mp.id, mp.nama,
-             COALESCE(REPLACE(GROUP_CONCAT(DISTINCT kt.nama_kitab), ',', ', '), '-') AS nama_kitab
-      FROM kitab kt
-      JOIN mapel mp ON mp.id = kt.mapel_id
-      WHERE kt.marhalah_id = ? AND kt.tahun_ajaran_id = ?
-      GROUP BY mp.id, mp.nama
-      ORDER BY mp.nama ASC
-    `, [kelas.marhalah_id, kelas.tahun_ajaran_id])
-    for (const row of rows) {
-      mapelMap.set(Number(row.id), { id: Number(row.id), nama: row.nama, nama_kitab: row.nama_kitab || '-' })
+  let assigned: { id: number; nama_kitab: string }[] = []
+  if (kelas.tahun_ajaran_id) {
+    try {
+      assigned = await query<{ id: number; nama_kitab: string }>(`
+        SELECT DISTINCT kt.id, kt.nama_kitab
+        FROM guru_kitab_assignment a
+        JOIN kitab kt ON kt.id = a.kitab_id
+        WHERE a.kelas_id = ? AND a.tahun_ajaran_id = ? AND a.is_active = 1
+        ORDER BY kt.nama_kitab ASC
+      `, [kelasId, kelas.tahun_ajaran_id])
+    } catch {
+      assigned = []
     }
   }
 
-  const existing = await query<{ id: number; nama: string }>(`
-    SELECT DISTINCT mp.id, mp.nama
-    FROM nilai_harian_sesi nhs
-    JOIN mapel mp ON mp.id = nhs.mapel_id
-    WHERE nhs.kelas_id = ?
-    ORDER BY mp.nama ASC
-  `, [kelasId])
-  for (const row of existing) {
-    const id = Number(row.id)
-    if (!mapelMap.has(id)) mapelMap.set(id, { id, nama: row.nama, nama_kitab: '-' })
+  if (isMutawassithah && assigned.length > 0) {
+    for (const row of assigned) {
+      kitabMap.set(Number(row.id), { id: Number(row.id), nama: row.nama_kitab })
+    }
+  } else {
+    if (kelas.marhalah_id && kelas.tahun_ajaran_id) {
+      const rows = await query<{ id: number; nama_kitab: string }>(`
+        SELECT kt.id, kt.nama_kitab
+        FROM kitab kt
+        WHERE kt.marhalah_id = ? AND kt.tahun_ajaran_id = ?
+        ORDER BY kt.nama_kitab ASC
+      `, [kelas.marhalah_id, kelas.tahun_ajaran_id])
+      for (const row of rows) {
+        kitabMap.set(Number(row.id), { id: Number(row.id), nama: row.nama_kitab })
+      }
+    }
+    for (const row of assigned) {
+      const id = Number(row.id)
+      if (!kitabMap.has(id)) kitabMap.set(id, { id, nama: row.nama_kitab })
+    }
   }
 
-  if (mapelMap.size === 0) return []
-  const ids = Array.from(mapelMap.keys())
-  const placeholders = ids.map(() => '?').join(',')
-  const counts = await query<{ mapel_id: number; total: number }>(`
-    SELECT mapel_id, COUNT(*) AS total
-    FROM nilai_harian_sesi
-    WHERE kelas_id = ? AND mapel_id IN (${placeholders})
-    GROUP BY mapel_id
-  `, [kelasId, ...ids])
-  const countByMapel = new Map(counts.map(row => [Number(row.mapel_id), Number(row.total)]))
+  // Sertakan kitab atau sesi legacy (tanpa kitab_id -> id negatif -mapel_id) yang sudah ada
+  const existing = await query<{ eff_id: number; nama: string }>(`
+    SELECT DISTINCT
+      COALESCE(nhs.kitab_id, -nhs.mapel_id) AS eff_id,
+      COALESCE(kt.nama_kitab, mp.nama, '-') AS nama
+    FROM nilai_harian_sesi nhs
+    LEFT JOIN kitab kt ON kt.id = nhs.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, nhs.mapel_id)
+    WHERE nhs.kelas_id = ? AND COALESCE(nhs.kitab_id, -nhs.mapel_id) IS NOT NULL
+    ORDER BY nama ASC
+  `, [kelasId])
+  for (const row of existing) {
+    const id = Number(row.eff_id)
+    if (!kitabMap.has(id)) kitabMap.set(id, { id, nama: row.nama })
+  }
 
-  return Array.from(mapelMap.values()).map(item => ({
-    ...item,
-    total_sesi: countByMapel.get(item.id) || 0,
-  }))
+  if (kitabMap.size === 0) return []
+  const counts = await query<{ eff_id: number; total: number }>(`
+    SELECT COALESCE(kitab_id, -mapel_id) AS eff_id, COUNT(*) AS total
+    FROM nilai_harian_sesi
+    WHERE kelas_id = ? AND COALESCE(kitab_id, -mapel_id) IS NOT NULL
+    GROUP BY eff_id
+  `, [kelasId])
+  const countByKitab = new Map(counts.map(row => [Number(row.eff_id), Number(row.total)]))
+
+  return Array.from(kitabMap.values())
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id-ID'))
+    .map(item => ({
+      ...item,
+      total_sesi: countByKitab.get(item.id) || 0,
+    }))
 }
 
-export async function getNilaiHarianSesi(kelasId: string, mapelId?: number) {
+export async function getNilaiHarianSesi(kelasId: string, kitabId?: number) {
   const session = await getSession()
   if (!session || !(await canAccessKelas(session, kelasId))) return []
   await ensureGuruFeatureSchema()
 
   const params: unknown[] = [kelasId]
-  const mapelClause = mapelId ? (params.push(mapelId), 'AND nhs.mapel_id = ?') : ''
+  let kitabClause = ''
+  if (kitabId != null) {
+    if (kitabId > 0) {
+      kitabClause = 'AND nhs.kitab_id = ?'
+      params.push(kitabId)
+    } else if (kitabId < 0) {
+      kitabClause = 'AND nhs.kitab_id IS NULL AND nhs.mapel_id = ?'
+      params.push(-kitabId)
+    }
+  }
 
   return query<any>(`
-    SELECT nhs.id, nhs.kelas_id, nhs.mapel_id, mp.nama AS mapel_nama, nhs.tanggal,
-           nhs.nama_sesi, nhs.kkm, nhs.deskripsi, nhs.guru_id, g.nama_lengkap AS guru_nama,
+    SELECT nhs.id, nhs.kelas_id,
+           COALESCE(nhs.kitab_id, -nhs.mapel_id) AS kitab_id,
+           COALESCE(kt.nama_kitab, mp.nama, '-') AS kitab_nama,
+           nhs.tanggal, nhs.nama_sesi, nhs.kkm, nhs.deskripsi, nhs.guru_id,
+           g.nama_lengkap AS guru_nama,
            COUNT(nhd.id) AS total_nilai
     FROM nilai_harian_sesi nhs
-    JOIN mapel mp ON mp.id = nhs.mapel_id
+    LEFT JOIN kitab kt ON kt.id = nhs.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, nhs.mapel_id)
     LEFT JOIN data_guru g ON g.id = nhs.guru_id
     LEFT JOIN nilai_harian_detail nhd ON nhd.sesi_id = nhs.id
-    WHERE nhs.kelas_id = ? ${mapelClause}
+    WHERE nhs.kelas_id = ? ${kitabClause}
     GROUP BY nhs.id
     ORDER BY nhs.tanggal DESC, nhs.created_at DESC
   `, params)
@@ -189,7 +236,7 @@ function normalizeScore(value: unknown) {
 
 export async function simpanNilaiHarian(payload: {
   kelasId: string
-  mapelId: number
+  kitabId: number
   sesiId?: string | null
   tanggal: string
   namaSesi: string
@@ -204,7 +251,7 @@ export async function simpanNilaiHarian(payload: {
 
   const namaSesi = String(payload.namaSesi || '').trim()
   if (!namaSesi) return { error: 'Nama sesi wajib diisi.' }
-  if (!payload.mapelId) return { error: 'Mapel wajib dipilih.' }
+  if (!payload.kitabId) return { error: 'Kitab wajib dipilih.' }
   if (!payload.tanggal) return { error: 'Tanggal wajib diisi.' }
 
   const kelas = await queryOne<{ tahun_ajaran_id: number | null }>(
@@ -212,6 +259,17 @@ export async function simpanNilaiHarian(payload: {
     [payload.kelasId]
   )
   if (!kelas) return { error: 'Kelas tidak ditemukan.' }
+
+  const isLegacy = payload.kitabId < 0
+  const realKitabId = isLegacy ? null : payload.kitabId
+  let resolvedMapelId: number | null = isLegacy ? -payload.kitabId : null
+  if (realKitabId != null) {
+    const kitabRow = await queryOne<{ mapel_id: number | null }>(
+      'SELECT mapel_id FROM kitab WHERE id = ? LIMIT 1',
+      [realKitabId]
+    )
+    resolvedMapelId = kitabRow?.mapel_id != null ? Number(kitabRow.mapel_id) : null
+  }
 
   const guruId = await getGuruIdForSession(session)
   const sesiId = payload.sesiId || generateId()
@@ -222,10 +280,11 @@ export async function simpanNilaiHarian(payload: {
   if (existing) {
     await execute(`
       UPDATE nilai_harian_sesi
-      SET mapel_id = ?, guru_id = ?, tanggal = ?, nama_sesi = ?, kkm = ?, deskripsi = ?, updated_at = datetime('now')
+      SET kitab_id = ?, mapel_id = ?, guru_id = ?, tanggal = ?, nama_sesi = ?, kkm = ?, deskripsi = ?, updated_at = datetime('now')
       WHERE id = ?
     `, [
-      payload.mapelId,
+      realKitabId,
+      resolvedMapelId,
       guruId,
       payload.tanggal,
       namaSesi,
@@ -236,12 +295,13 @@ export async function simpanNilaiHarian(payload: {
   } else {
     await execute(`
       INSERT INTO nilai_harian_sesi (
-        id, kelas_id, mapel_id, guru_id, tahun_ajaran_id, tanggal, nama_sesi, kkm, deskripsi, created_by
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        id, kelas_id, kitab_id, mapel_id, guru_id, tahun_ajaran_id, tanggal, nama_sesi, kkm, deskripsi, created_by
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `, [
       sesiId,
       payload.kelasId,
-      payload.mapelId,
+      realKitabId,
+      resolvedMapelId,
       guruId,
       kelas.tahun_ajaran_id,
       payload.tanggal,
@@ -289,7 +349,7 @@ export async function simpanNilaiHarian(payload: {
     entityId: sesiId,
     entityLabel: namaSesi,
     summary: `Menyimpan nilai harian ${namaSesi} untuk ${nilaiRows.length} santri`,
-    details: { kelas_id: payload.kelasId, mapel_id: payload.mapelId, kkm: normalizeScore(payload.kkm) },
+    details: { kelas_id: payload.kelasId, kitab_id: realKitabId, kkm: normalizeScore(payload.kkm) },
   })
 
   revalidatePath('/dashboard/guru/nilai-harian')
@@ -332,24 +392,24 @@ export async function getNilaiHarianRekapData(
   kelasId: string,
   view: NilaiHarianRekapView = 'sesi',
   sesiId?: string,
-  mapelId?: number
+  kitabId?: number
 ) {
   const session = await getSession()
   if (!session || !(await canAccessKelas(session, kelasId))) return { error: 'Akses ditolak.' }
   await ensureGuruFeatureSchema()
 
-  const [santri, kelas, sesiRows] = await Promise.all([
+  const [santri, sesiRows] = await Promise.all([
     getSantriForKelas(kelasId),
-    queryOne<{ marhalah_id: number | null; tahun_ajaran_id: number | null }>(
-      'SELECT marhalah_id, tahun_ajaran_id FROM kelas WHERE id = ?',
-      [kelasId]
-    ),
     query<any>(`
-      SELECT nhs.id, nhs.mapel_id, mp.nama AS mapel_nama, nhs.tanggal, nhs.nama_sesi, nhs.kkm
+      SELECT nhs.id,
+             COALESCE(nhs.kitab_id, -nhs.mapel_id) AS kitab_id,
+             COALESCE(kt.nama_kitab, mp.nama, '-') AS kitab_nama,
+             nhs.tanggal, nhs.nama_sesi, nhs.kkm
       FROM nilai_harian_sesi nhs
-      JOIN mapel mp ON mp.id = nhs.mapel_id
+      LEFT JOIN kitab kt ON kt.id = nhs.kitab_id
+      LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, nhs.mapel_id)
       WHERE nhs.kelas_id = ?
-      ORDER BY mp.nama ASC, nhs.tanggal DESC, nhs.created_at DESC
+      ORDER BY kitab_nama ASC, nhs.tanggal DESC, nhs.created_at DESC
     `, [kelasId]),
   ])
 
@@ -357,42 +417,30 @@ export async function getNilaiHarianRekapData(
     view,
     empty: true,
     sesiList: [],
-    mapelList: [],
+    kitabList: [],
     selectedSesi: null,
-    selectedMapel: null,
+    selectedKitab: null,
     santriList: [],
     perSesi: [],
-    perMapel: [],
+    perKitab: [],
     perSantri: [],
     stats: computeStatsPerValue([]),
     selectedSesiId: null,
-    selectedMapelId: null,
+    selectedKitabId: null,
   }
   if (sesiRows.length === 0 || santri.length === 0) return emptyBase
 
-  const kitabMap = new Map<number, string>()
-  if (kelas?.marhalah_id && kelas?.tahun_ajaran_id) {
-    const kitabRows = await query<{ mapel_id: number; nama_kitab: string }>(`
-      SELECT kt.mapel_id, REPLACE(GROUP_CONCAT(DISTINCT kt.nama_kitab), ',', ', ') AS nama_kitab
-      FROM kitab kt
-      WHERE kt.marhalah_id = ? AND kt.tahun_ajaran_id = ?
-      GROUP BY kt.mapel_id
-    `, [kelas.marhalah_id, kelas.tahun_ajaran_id])
-    for (const row of kitabRows) kitabMap.set(Number(row.mapel_id), row.nama_kitab)
-  }
-
   const sesiById = new Map(sesiRows.map((row: any) => [row.id, row]))
-  const mapelCount = new Map<number, number>()
+  const kitabCount = new Map<number, number>()
   for (const row of sesiRows) {
-    const id = Number(row.mapel_id)
-    mapelCount.set(id, (mapelCount.get(id) || 0) + 1)
+    const id = Number(row.kitab_id)
+    kitabCount.set(id, (kitabCount.get(id) || 0) + 1)
   }
-  const mapelList = Array.from(mapelCount.entries()).map(([mapel_id, total_sesi]) => {
-    const first = sesiRows.find((row: any) => Number(row.mapel_id) === mapel_id)
+  const kitabList = Array.from(kitabCount.entries()).map(([kitab_id, total_sesi]) => {
+    const first = sesiRows.find((row: any) => Number(row.kitab_id) === kitab_id)
     return {
-      mapel_id,
-      mapel_nama: first?.mapel_nama || `Mapel ${mapel_id}`,
-      nama_kitab: kitabMap.get(mapel_id) || '-',
+      kitab_id,
+      kitab_nama: first?.kitab_nama || `Kitab ${kitab_id}`,
       total_sesi,
     }
   })
@@ -405,7 +453,7 @@ export async function getNilaiHarianRekapData(
   `, [kelasId])
 
   const valuesBySesi = new Map<string, { riwayatId: string; nilai: number; kkm: number }[]>()
-  const valuesByMapel = new Map<number, { riwayatId: string; nilai: number; kkm: number }[]>()
+  const valuesByKitab = new Map<number, { riwayatId: string; nilai: number; kkm: number }[]>()
   const allValues: { riwayatId: string; nilai: number; kkm: number }[] = []
   for (const detail of details) {
     const sesi = sesiById.get(detail.sesi_id)
@@ -419,16 +467,16 @@ export async function getNilaiHarianRekapData(
     const arrSesi = valuesBySesi.get(detail.sesi_id) || []
     arrSesi.push(item)
     valuesBySesi.set(detail.sesi_id, arrSesi)
-    const arrMapel = valuesByMapel.get(Number(sesi.mapel_id)) || []
-    arrMapel.push(item)
-    valuesByMapel.set(Number(sesi.mapel_id), arrMapel)
+    const arrKitab = valuesByKitab.get(Number(sesi.kitab_id)) || []
+    arrKitab.push(item)
+    valuesByKitab.set(Number(sesi.kitab_id), arrKitab)
   }
 
   const santriById = new Map(santri.map((row: any) => [row.riwayat_id, row]))
 
   if (view === 'sesi') {
-    const pool = mapelId
-      ? sesiRows.filter((row: any) => Number(row.mapel_id) === mapelId)
+    const pool = kitabId
+      ? sesiRows.filter((row: any) => Number(row.kitab_id) === kitabId)
       : sesiRows
     const selected = sesiId ? pool.find((row: any) => row.id === sesiId) || pool[0] : pool[0]
     const values = valuesBySesi.get(selected.id) || []
@@ -446,78 +494,78 @@ export async function getNilaiHarianRekapData(
       empty: false,
       sesiList: pool.map((row: any) => ({
         id: row.id,
-        mapel_id: row.mapel_id,
-        mapel_nama: row.mapel_nama,
+        kitab_id: row.kitab_id,
+        kitab_nama: row.kitab_nama,
         nama_sesi: row.nama_sesi,
         tanggal: row.tanggal,
         kkm: Number(row.kkm || 0),
       })),
-      mapelList,
+      kitabList,
       selectedSesi: {
         id: selected.id,
-        mapel_id: selected.mapel_id,
-        mapel_nama: selected.mapel_nama,
+        kitab_id: selected.kitab_id,
+        kitab_nama: selected.kitab_nama,
         nama_sesi: selected.nama_sesi,
         tanggal: selected.tanggal,
         kkm: Number(selected.kkm || 0),
       },
-      selectedMapel: null,
+      selectedKitab: null,
       santriList,
       perSesi: [],
-      perMapel: [],
+      perKitab: [],
       perSantri: [],
       stats: computeStatsPerValue(values),
       selectedSesiId: selected.id,
-      selectedMapelId: null,
+      selectedKitabId: null,
     }
   }
 
-  if (view === 'mapel') {
-    const selectedMapelId = mapelId ?? mapelList[0].mapel_id
-    const mapelSesi = sesiRows.filter((row: any) => Number(row.mapel_id) === selectedMapelId)
-    const perSesi = mapelSesi.map((row: any) => ({
+  if (view === 'kitab') {
+    const selectedKitabId = kitabId ?? kitabList[0].kitab_id
+    const kitabSesi = sesiRows.filter((row: any) => Number(row.kitab_id) === selectedKitabId)
+    const perSesi = kitabSesi.map((row: any) => ({
       id: row.id,
       nama_sesi: row.nama_sesi,
       tanggal: row.tanggal,
       kkm: Number(row.kkm || 0),
       ...computeStatsPerValue(valuesBySesi.get(row.id) || []),
     }))
-    const values = valuesByMapel.get(selectedMapelId) || []
-    const selectedMapel = mapelList.find(item => item.mapel_id === selectedMapelId) || null
+    const values = valuesByKitab.get(selectedKitabId) || []
+    const selectedKitab = kitabList.find(item => item.kitab_id === selectedKitabId) || null
     return {
       view,
       empty: false,
       sesiList: [],
-      mapelList,
+      kitabList,
       selectedSesi: null,
-      selectedMapel,
+      selectedKitab,
       santriList: [],
       perSesi,
-      perMapel: [],
+      perKitab: [],
       perSantri: aggregatePerSantri(values, santriById),
       stats: computeStatsPerValue(values),
       selectedSesiId: null,
-      selectedMapelId: selectedMapelId,
+      selectedKitabId,
     }
   }
 
-  const perMapel = mapelList.map(item => ({
+  const perKitab = kitabList.map(item => ({
     ...item,
-    ...computeStatsPerValue(valuesByMapel.get(item.mapel_id) || []),
+    ...computeStatsPerValue(valuesByKitab.get(item.kitab_id) || []),
   }))
   return {
     view,
     empty: false,
     sesiList: [],
-    mapelList,
+    kitabList,
     selectedSesi: null,
-    selectedMapel: null,
+    selectedKitab: null,
     santriList: [],
     perSesi: [],
-    perMapel,
+    perKitab,
     perSantri: aggregatePerSantri(allValues, santriById),
     stats: computeStatsPerValue(allValues),
     selectedSesiId: null,
-    selectedMapelId: null,
+    selectedKitabId: null,
   }
 }

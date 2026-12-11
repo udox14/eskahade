@@ -56,9 +56,12 @@ test('D1 RAB counts, migration, reference integrity, conflicts and retries', asy
       for (const statement of sql.split(';').map(text => text.trim()).filter(Boolean)) await execute(statement)
     }
     for (const migration of [
-      '0001_schema.sql', '0004_kitab_tahun_ajaran.sql', '0011_fitur_akses.sql', '0021_multi_role.sql',
+      '0001_schema.sql', '0002_fix_constraints.sql', '0004_kitab_tahun_ajaran.sql', '0011_fitur_akses.sql',
+      '0016_bottomnav.sql', '0021_multi_role.sql',
       '0024_ehb_module.sql', '0026_ehb_event_tanggal.sql', '0030_ehb_kepanitiaan.sql', '0032_ehb_keuangan.sql',
-      '0033_ehb_absensi_pengawas.sql', '0034_ehb_honor_panitia.sql', '0056_user_source_link.sql', '0072_ehb_keuangan_signer.sql',
+      '0033_ehb_absensi_pengawas.sql', '0034_ehb_honor_panitia.sql', '0056_user_source_link.sql',
+      '0072_ehb_keuangan_signer.sql', '0076_guru_nilai_harian_hafalan.sql', '0083_guru_kitab_assignment.sql',
+      '0088_rapor_kitab_pilihan.sql',
     ]) await migrate(migration)
     const seed = [
       "INSERT INTO tahun_ajaran (id, nama) VALUES (50,'Uji'),(51,'Lama')",
@@ -81,6 +84,7 @@ test('D1 RAB counts, migration, reference integrity, conflicts and retries', asy
     ]
     await db.batch(seed.map(sql => db.prepare(sql)))
     await migrate('0197_ehb_rab_autosave.sql')
+    await migrate('0207_kitab_primary_migration.sql')
     assert.equal((await queryOne('SELECT rab_item_id FROM ehb_keuangan_transaksi')).rab_item_id, 91)
 
     let session = { id: 'operator' }
@@ -95,7 +99,7 @@ test('D1 RAB counts, migration, reference integrity, conflicts and retries', asy
     }, { console: { error() {} } })
     const actions = load(keuangan + '/actions.ts')
     await load('lib/akademik/guru-kitab.ts').ensureGuruKitabSchema()
-    await execute("INSERT INTO guru_kitab_assignment (tahun_ajaran_id,kelas_id,sesi,guru_id,kitab_id) VALUES (50,'a','maghrib',50,50),(50,'a','maghrib',51,51)")
+    await execute("INSERT INTO guru_kitab_assignment (tahun_ajaran_id,kelas_id,sesi,guru_id,kitab_id) VALUES (50,'a','maghrib',50,50),(50,'a','ashar',51,50)")
     const { autoBasis: basis } = await actions.getRabData(1)
     assert.equal(basis.raporSantri, 2)
     assert.equal(basis.totalHasilUjian, 5)

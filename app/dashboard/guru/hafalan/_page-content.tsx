@@ -1157,7 +1157,7 @@ export default function HafalanPageContent() {
     setExporting(true)
     try {
       const result = await getQuranExportRows(kelasId)
-      if (!result.rows) {
+      if (!('rows' in result)) {
         toast.error(result.error)
         return
       }

@@ -65,8 +65,9 @@ export type PembuatSoalRow = {
   scope_nama: string
   marhalah_id: number | null
   kelas_id: string | null
-  mapel_id: number
-  mapel_nama: string
+  kitab_id: number | null
+  mapel_id: number | null
+  kitab_nama: string
   guru_id: number | null
   nama_guru: string | null
 }
@@ -77,7 +78,8 @@ export type PembuatSoalInput = {
   scope_nama: string
   marhalah_id?: number | null
   kelas_id?: string | null
-  mapel_id: number
+  kitab_id?: number | null
+  mapel_id?: number | null
   guru_id?: number | null
   nama_guru?: string | null
 }
@@ -153,17 +155,27 @@ export async function ensureKepanitiaanSchema() {
       scope_nama     TEXT NOT NULL,
       marhalah_id    INTEGER REFERENCES marhalah(id),
       kelas_id       TEXT REFERENCES kelas(id),
-      mapel_id       INTEGER NOT NULL REFERENCES mapel(id),
+      kitab_id       INTEGER REFERENCES kitab(id),
+      mapel_id       INTEGER REFERENCES mapel(id),
       guru_id        INTEGER REFERENCES data_guru(id),
       nama_guru      TEXT,
       created_at     TEXT NOT NULL DEFAULT (datetime('now')),
-      updated_at     TEXT,
-      UNIQUE(ehb_event_id, scope_type, scope_id, mapel_id)
+      updated_at     TEXT
     )
   `)
   await execute(`
     CREATE INDEX IF NOT EXISTS idx_ehb_pembuat_soal_scope_event
     ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, guru_id)
+  `)
+  await execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ehb_pembuat_soal_scope_kitab
+    ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, scope_id, kitab_id)
+    WHERE kitab_id IS NOT NULL
+  `)
+  await execute(`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_ehb_pembuat_soal_scope_legacy
+    ON ehb_pembuat_soal_scope(ehb_event_id, scope_type, scope_id, mapel_id)
+    WHERE kitab_id IS NULL AND mapel_id IS NOT NULL
   `)
 }
 
@@ -522,10 +534,12 @@ export async function getPembuatSoalList(eventId: number) {
         m.id as marhalah_id,
         CASE WHEN m.nama LIKE '%Mutawassithah%' THEN k.id ELSE NULL END as kelas_id,
         m.urutan as marhalah_urutan,
-        mp.id as mapel_id,
-        mp.nama as mapel_nama
+        j.kitab_id as kitab_id,
+        COALESCE(kt.mapel_id, j.mapel_id) as mapel_id,
+        COALESCE(kt.nama_kitab, mp.nama, '-') as kitab_nama
       FROM ehb_jadwal j
-      JOIN mapel mp ON mp.id = j.mapel_id
+      LEFT JOIN kitab kt ON kt.id = j.kitab_id
+      LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, j.mapel_id)
       JOIN kelas k ON k.id = j.kelas_id
       JOIN marhalah m ON m.id = k.marhalah_id
       WHERE j.ehb_event_id = ?
@@ -536,8 +550,9 @@ export async function getPembuatSoalList(eventId: number) {
       b.scope_nama,
       b.marhalah_id,
       b.kelas_id,
+      b.kitab_id,
       b.mapel_id,
-      b.mapel_nama,
+      b.kitab_nama,
       ps.guru_id,
       COALESCE(dg.nama_lengkap, ps.nama_guru) as nama_guru
     FROM base b
@@ -545,9 +560,12 @@ export async function getPembuatSoalList(eventId: number) {
       ON ps.ehb_event_id = ?
       AND ps.scope_type = b.scope_type
       AND ps.scope_id = b.scope_id
-      AND ps.mapel_id = b.mapel_id
+      AND (
+        (b.kitab_id IS NOT NULL AND ps.kitab_id = b.kitab_id)
+        OR (b.kitab_id IS NULL AND ps.kitab_id IS NULL AND ps.mapel_id = b.mapel_id)
+      )
     LEFT JOIN data_guru dg ON dg.id = ps.guru_id
-    ORDER BY b.marhalah_urutan, b.scope_nama, b.mapel_nama
+    ORDER BY b.marhalah_urutan, b.scope_nama, b.kitab_nama
   `, [eventId, eventId])
 }
 
@@ -556,31 +574,53 @@ export async function savePembuatSoalBatch(eventId: number, inputs: PembuatSoalI
   if (!session) return { error: 'Unauthorized' }
   await ensureKepanitiaanSchema()
 
+  const kitabIds = Array.from(new Set(
+    inputs.map(i => (i.kitab_id ? Number(i.kitab_id) : 0)).filter(id => Number.isInteger(id) && id > 0)
+  ))
+  const mapelByKitab = new Map<number, number | null>()
+  if (kitabIds.length > 0) {
+    const ph = kitabIds.map(() => '?').join(',')
+    const rows = await query<{ id: number; mapel_id: number | null }>(
+      `SELECT id, mapel_id FROM kitab WHERE id IN (${ph})`,
+      kitabIds
+    )
+    rows.forEach(r => mapelByKitab.set(Number(r.id), r.mapel_id != null ? Number(r.mapel_id) : null))
+  }
+
   const cleanInputsMap = new Map<string, {
     scope_type: 'marhalah' | 'kelas'
     scope_id: string
     scope_nama: string
     marhalah_id: number | null
     kelas_id: string | null
-    mapel_id: number
+    kitab_id: number | null
+    mapel_id: number | null
     guru_id: number | null
     nama_guru: string | null
   }>()
 
   inputs
-    .map(input => ({
-      scope_type: input.scope_type,
-      scope_id: input.scope_id.trim(),
-      scope_nama: input.scope_nama.trim(),
-      marhalah_id: input.marhalah_id ? Number(input.marhalah_id) : null,
-      kelas_id: input.kelas_id?.trim() || null,
-      mapel_id: Number(input.mapel_id),
-      guru_id: input.guru_id ? Number(input.guru_id) : null,
-      nama_guru: input.nama_guru?.trim() || null,
-    }))
-    .filter(input => input.scope_id && input.scope_nama && input.mapel_id && (input.guru_id || input.nama_guru))
+    .map(input => {
+      const kitabId = input.kitab_id ? Number(input.kitab_id) : null
+      const mapelId = kitabId != null
+        ? (mapelByKitab.get(kitabId) ?? (input.mapel_id ? Number(input.mapel_id) : null))
+        : (input.mapel_id ? Number(input.mapel_id) : null)
+      return {
+        scope_type: input.scope_type,
+        scope_id: input.scope_id.trim(),
+        scope_nama: input.scope_nama.trim(),
+        marhalah_id: input.marhalah_id ? Number(input.marhalah_id) : null,
+        kelas_id: input.kelas_id?.trim() || null,
+        kitab_id: kitabId,
+        mapel_id: mapelId,
+        guru_id: input.guru_id ? Number(input.guru_id) : null,
+        nama_guru: input.nama_guru?.trim() || null,
+      }
+    })
+    .filter(input => input.scope_id && input.scope_nama && (input.kitab_id || input.mapel_id) && (input.guru_id || input.nama_guru))
     .forEach(input => {
-      cleanInputsMap.set(`${input.scope_type}:${input.scope_id}:${input.mapel_id}`, input)
+      const itemKey = input.kitab_id != null ? `k:${input.kitab_id}` : `m:${input.mapel_id}`
+      cleanInputsMap.set(`${input.scope_type}:${input.scope_id}:${itemKey}`, input)
     })
 
   const cleanInputs = Array.from(cleanInputsMap.values())
@@ -590,8 +630,8 @@ export async function savePembuatSoalBatch(eventId: number, inputs: PembuatSoalI
     await batch(cleanInputs.map(input => ({
       sql: `
         INSERT INTO ehb_pembuat_soal_scope
-          (ehb_event_id, scope_type, scope_id, scope_nama, marhalah_id, kelas_id, mapel_id, guru_id, nama_guru)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          (ehb_event_id, scope_type, scope_id, scope_nama, marhalah_id, kelas_id, kitab_id, mapel_id, guru_id, nama_guru)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `,
       params: [
         eventId,
@@ -600,6 +640,7 @@ export async function savePembuatSoalBatch(eventId: number, inputs: PembuatSoalI
         input.scope_nama,
         input.marhalah_id,
         input.kelas_id,
+        input.kitab_id,
         input.mapel_id,
         input.guru_id,
         input.nama_guru,

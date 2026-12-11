@@ -71,8 +71,8 @@ export async function teachersForYear(year: number): Promise<Teacher[]> {
                     const t = teacher(a.guru_id, k.nama_kelas, k.id, sesi);
                     if (!t)
                         continue;
-                    const c: Context = { key: `${k.id}:${sesi}:${day}:${a.kitab_id}`, kelas_id: k.id, kelas_nama: k.nama_kelas, sesi, hari: HARI_INDEX_LABEL[day], kitab_id: a.kitab_id, kitab_nama: a.kitab_nama, mapel_nama: a.mapel_nama };
-                    if (c.kitab_nama && c.mapel_nama && !t.contexts.some(x => x.key === c.key))
+                    const c: Context = { key: `${k.id}:${sesi}:${day}:${a.kitab_id}`, kelas_id: k.id, kelas_nama: k.nama_kelas, sesi, hari: HARI_INDEX_LABEL[day], kitab_id: a.kitab_id, kitab_nama: a.kitab_nama, mapel_nama: a.mapel_nama || '' };
+                    if (c.kitab_nama && !t.contexts.some(x => x.key === c.key))
                         t.contexts.push(c);
                 }
             }

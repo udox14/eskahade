@@ -23,11 +23,16 @@ async function authorize(module: ExportModule, kelasId: string): Promise<KelasEx
 
 async function nilaiSesi(kelasId: string) {
   return query<ExportSesi>(`
-    SELECT nhs.id, nhs.mapel_id, mp.nama AS mapel_nama, nhs.nama_sesi, nhs.tanggal,
-           nhs.kkm, g.nama_lengkap AS guru_nama
-    FROM nilai_harian_sesi nhs JOIN mapel mp ON mp.id = nhs.mapel_id
+    SELECT nhs.id,
+           COALESCE(nhs.kitab_id, -nhs.mapel_id) AS kitab_id,
+           COALESCE(kt.nama_kitab, mp.nama, '-') AS kitab_nama,
+           nhs.nama_sesi, nhs.tanggal, nhs.kkm, g.nama_lengkap AS guru_nama
+    FROM nilai_harian_sesi nhs
+    LEFT JOIN kitab kt ON kt.id = nhs.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, nhs.mapel_id)
     LEFT JOIN data_guru g ON g.id = nhs.guru_id
-    WHERE nhs.kelas_id = ? ORDER BY mp.nama, nhs.tanggal, nhs.created_at, nhs.id
+    WHERE nhs.kelas_id = ?
+    ORDER BY kitab_nama, nhs.tanggal, nhs.created_at, nhs.id
   `, [kelasId])
 }
 
@@ -50,8 +55,8 @@ export async function getGuruExportOptions(module: ExportModule, kelasId: string
     if (!kelas) return { ok: false, error: 'Akses kelas atau modul ditolak.' }
     if (module === 'nilai') {
       const sesi = await nilaiSesi(kelasId)
-      const mapel = Array.from(new Map(sesi.map(s => [s.mapel_id, { id: s.mapel_id, nama: s.mapel_nama }])).values())
-      return { ok: true, data: { mapel, sesi, jenis: [] } }
+      const kitab = Array.from(new Map(sesi.map(s => [s.kitab_id, { id: s.kitab_id, nama: s.kitab_nama }])).values())
+      return { ok: true, data: { kitab, sesi, jenis: [] } }
     }
     const rows = await query<{ jenis: string }>(`
       SELECT DISTINCT hp.jenis FROM hafalan_paket_marhalah hpm
@@ -60,7 +65,7 @@ export async function getGuruExportOptions(module: ExportModule, kelasId: string
       JOIN hafalan_blok hblk ON hblk.bab_id = hb.id AND hblk.is_active = 1
       WHERE hpm.marhalah_id = ?
     `, [kelas.marhalah_id])
-    return { ok: true, data: { mapel: [], sesi: [], jenis: HAFALAN_TYPES.filter(t => rows.some(r => r.jenis === t.key)) } }
+    return { ok: true, data: { kitab: [], sesi: [], jenis: HAFALAN_TYPES.filter(t => rows.some(r => r.jenis === t.key)) } }
   } catch {
     return { ok: false, error: 'Pilihan ekspor belum berhasil dimuat. Silakan coba lagi.' }
   }
@@ -78,16 +83,16 @@ export async function getGuruExportData(request: ExportRequest): Promise<ExportR
       exportedAt: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).replace(' ', 'T') + '+07:00',
     }
     if (request.module === 'nilai') {
-      if (!['semua', 'mapel', 'sesi'].includes(request.scope)) return { ok: false, error: 'Cakupan ekspor tidak valid.' }
+      if (!['semua', 'kitab', 'sesi'].includes(request.scope)) return { ok: false, error: 'Cakupan ekspor tidak valid.' }
       const allSesi = await nilaiSesi(request.kelasId)
-      if (request.scope === 'mapel' && (!Array.isArray(request.mapelIds) || !request.mapelIds.length || request.mapelIds.some(id => !Number.isInteger(id) || !allSesi.some(s => s.mapel_id === id)))) {
-        return { ok: false, error: 'Pilihan mapel tidak valid untuk kelas ini.' }
+      if (request.scope === 'kitab' && (!Array.isArray(request.kitabIds) || !request.kitabIds.length || request.kitabIds.some(id => !Number.isInteger(id) || !allSesi.some(s => s.kitab_id === id)))) {
+        return { ok: false, error: 'Pilihan kitab tidak valid untuk kelas ini.' }
       }
       if (request.scope === 'sesi' && (!Array.isArray(request.sesiIds) || !request.sesiIds.length || request.sesiIds.some(id => typeof id !== 'string' || !allSesi.some(s => s.id === id)))) {
         return { ok: false, error: 'Pilihan sesi tidak valid untuk kelas ini.' }
       }
       const sesi = allSesi.filter(s => request.scope === 'semua' ||
-        (request.scope === 'mapel' ? request.mapelIds.includes(s.mapel_id) : request.sesiIds.includes(s.id)))
+        (request.scope === 'kitab' ? request.kitabIds.includes(s.kitab_id) : request.sesiIds.includes(s.id)))
       if (!sesi.length) return { ok: false, error: 'Tidak ada sesi untuk pilihan ekspor ini.' }
       const nilai: ExportNilai[] = []
       // Keep each D1 query below its bound-parameter limit for large selections.
@@ -101,10 +106,10 @@ export async function getGuruExportData(request: ExportRequest): Promise<ExportR
       }
       return { ok: true, data: {
         ...metadata, title: 'Nilai Harian',
-        cakupan: request.scope === 'semua' ? 'Seluruh Mapel' : request.scope === 'mapel'
-          ? Array.from(new Set(sesi.map(s => s.mapel_nama))).join(', ')
-          : sesi.map(s => `${s.mapel_nama} - ${s.nama_sesi}`).join(', '),
-        ...buildNilaiSheets(santri, sesi, nilai, request.scope === 'sesi' ? 'sesi' : 'mapel'),
+        cakupan: request.scope === 'semua' ? 'Seluruh Kitab' : request.scope === 'kitab'
+          ? Array.from(new Set(sesi.map(s => s.kitab_nama))).join(', ')
+          : sesi.map(s => `${s.kitab_nama} - ${s.nama_sesi}`).join(', '),
+        ...buildNilaiSheets(santri, sesi, nilai, request.scope === 'sesi' ? 'sesi' : 'kitab'),
       } }
     }
     if (!['semua', 'jenis'].includes(request.scope)) return { ok: false, error: 'Cakupan ekspor tidak valid.' }

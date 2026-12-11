@@ -70,7 +70,7 @@ function buildJadwalMap(jadwal: JadwalEhbCetakItem[]) {
   jadwal.forEach(item => {
     const key = `${item.tanggal}|${item.sesi_id}|${item.kelas_id}`
     const existing = map.get(key) ?? []
-    existing.push(item.mapel_nama)
+    existing.push(item.kitab_nama)
     map.set(key, existing)
   })
   return map
@@ -117,7 +117,7 @@ function buildColumns(kelasList: JadwalEhbCetakKelas[]): JadwalColumn[] {
   return Array.from(columns.values()).sort((a, b) => a.order - b.order || a.label.localeCompare(b.label, 'id-ID', { numeric: true }))
 }
 
-function getColumnMapel(jadwalMap: Map<string, string[]>, tanggal: string, sesiId: number, column: JadwalColumn) {
+function getColumnKitab(jadwalMap: Map<string, string[]>, tanggal: string, sesiId: number, column: JadwalColumn) {
   const names = column.kelasIds.flatMap(kelasId => jadwalMap.get(`${tanggal}|${sesiId}|${kelasId}`) ?? [])
   return Array.from(new Set(names)).join(' / ')
 }
@@ -126,7 +126,7 @@ function buildOverrideKey(tanggal: string, sesiId: number, columnId: string) {
   return `${tanggal}|${sesiId}|${columnId}`
 }
 
-function getColumnMapelForPrint(
+function getColumnKitabForPrint(
   jadwalMap: Map<string, string[]>,
   tanggal: string,
   sesiId: number,
@@ -134,7 +134,7 @@ function getColumnMapelForPrint(
   overrides: JadwalPrintOverrides,
 ) {
   const override = overrides[buildOverrideKey(tanggal, sesiId, column.id)]?.trim()
-  return override || getColumnMapel(jadwalMap, tanggal, sesiId, column)
+  return override || getColumnKitab(jadwalMap, tanggal, sesiId, column)
 }
 
 function buildOverrideRows(data: JadwalEhbCetakData): JadwalOverrideRow[] {
@@ -149,7 +149,7 @@ function buildOverrideRows(data: JadwalEhbCetakData): JadwalOverrideRow[] {
         tanggal,
         sesiLabel: `Sesi ${sesi.nomor_sesi}`,
         columnLabel: column.label,
-        originalName: getColumnMapel(jadwalMap, tanggal, sesi.id, column),
+        originalName: getColumnKitab(jadwalMap, tanggal, sesi.id, column),
         tanggalRaw: tanggal,
         sesiId: sesi.id,
         columnId: column.id,
@@ -203,7 +203,7 @@ function JadwalEhbPrint({ data, overrides = {} }: { data: JadwalEhbCetakData; ov
   const classCount = Math.max(columns.length, 1)
   const rowHeight = Math.max(5.2, Math.min(7.5, 110 / Math.max(rows.length, 1)))
   const classFont = classCount > 10 ? '6.8pt' : classCount > 8 ? '7.3pt' : '8pt'
-  const mapelFont = classCount > 10 ? '6.4pt' : classCount > 8 ? '6.8pt' : '7.4pt'
+  const kitabFont = classCount > 10 ? '6.4pt' : classCount > 8 ? '6.8pt' : '7.4pt'
 
   if (!event) return null
 
@@ -273,8 +273,8 @@ function JadwalEhbPrint({ data, overrides = {} }: { data: JadwalEhbCetakData; ov
                 <td style={{ ...tdStyle, height: `${rowHeight}mm`, fontWeight: 700 }}>{sesi.nomor_sesi}</td>
                 <td style={{ ...tdStyle, height: `${rowHeight}mm`, fontWeight: 700, fontSize: '7.2pt' }}>{formatTimeRange(sesi)}</td>
                 {columns.map(column => {
-                  const mapel = getColumnMapelForPrint(jadwalMap, tanggal, sesi.id, column, overrides)
-                  const empty = !mapel
+                  const kitab = getColumnKitabForPrint(jadwalMap, tanggal, sesi.id, column, overrides)
+                  const empty = !kitab
                   return (
                     <td
                       key={`${tanggal}-${sesi.id}-${column.id}`}
@@ -283,13 +283,13 @@ function JadwalEhbPrint({ data, overrides = {} }: { data: JadwalEhbCetakData; ov
                         height: `${rowHeight}mm`,
                         backgroundColor: empty ? '#9ca3af' : '#fff',
                         color: empty ? '#9ca3af' : '#000',
-                        fontSize: mapel && mapel.length > 26 ? '6.1pt' : mapelFont,
+                        fontSize: kitab && kitab.length > 26 ? '6.1pt' : kitabFont,
                         lineHeight: 1.05,
                         padding: '0.4mm 0.8mm',
                         whiteSpace: 'normal',
                       }}
                     >
-                      {mapel ?? '-'}
+                      {kitab ?? '-'}
                     </td>
                   )
                 })}

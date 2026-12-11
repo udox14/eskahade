@@ -570,9 +570,9 @@ export function SantriProfileView({
               const rank = riwayat.ranking_kelas
               const rataRata = riwayat.rata_rata
 
-              // Mapels
-              const mapelList = Array.from(
-                new Set(riwayat.nilai_detail.map((n) => n.mapel_nama).filter(Boolean))
+              // Daftar kitab
+              const kitabList = Array.from(
+                new Set(riwayat.nilai_detail.map((n) => n.kitab_nama).filter(Boolean))
               )
 
               return (
@@ -604,27 +604,27 @@ export function SantriProfileView({
                   </div>
 
                   {/* Tabel Nilai */}
-                  {mapelList.length > 0 ? (
+                  {kitabList.length > 0 ? (
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs sm:text-sm text-left">
                         <thead className="bg-slate-50/50 text-slate-500 font-semibold border-b border-slate-100 uppercase text-[11px] tracking-wider">
                           <tr>
-                            <th className="py-2.5 px-4">Mata Pelajaran</th>
+                            <th className="py-2.5 px-4">Kitab</th>
                             <th className="py-2.5 px-3 w-28 text-center">Semester 1</th>
                             <th className="py-2.5 px-3 w-28 text-center">Semester 2</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {mapelList.map((mapelNama) => {
+                          {kitabList.map((kitabNama) => {
                             const s1 = riwayat.nilai_detail.find(
-                              (n) => n.mapel_nama === mapelNama && n.semester === 1
+                              (n) => n.kitab_nama === kitabNama && n.semester === 1
                             )?.nilai
                             const s2 = riwayat.nilai_detail.find(
-                              (n) => n.mapel_nama === mapelNama && n.semester === 2
+                              (n) => n.kitab_nama === kitabNama && n.semester === 2
                             )?.nilai
                             return (
-                              <tr key={mapelNama} className="hover:bg-slate-50/60 transition-colors">
-                                <td className="py-2 px-4 font-medium text-slate-800">{mapelNama}</td>
+                              <tr key={kitabNama} className="hover:bg-slate-50/60 transition-colors">
+                                <td className="py-2 px-4 font-medium text-slate-800">{kitabNama}</td>
                                 <td className="py-2 px-3 text-center font-mono text-slate-700">
                                   {s1 ?? '-'}
                                 </td>

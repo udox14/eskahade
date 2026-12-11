@@ -17,8 +17,8 @@ export type GuruKitabAssignmentRow = {
   guru_nama: string
   kitab_id: number
   kitab_nama: string
-  mapel_id: number
-  mapel_nama: string
+  mapel_id: number | null
+  mapel_nama: string | null
   marhalah_id: number
   source: 'auto' | 'manual'
   is_active: number
@@ -35,8 +35,8 @@ export type GuruKitabResolvedRow = {
   nama_kelas: string
   marhalah_id: number
   marhalah_nama: string
-  mapel_id: number
-  mapel_nama: string
+  mapel_id: number | null
+  mapel_nama: string | null
   kitab_id: number
   kitab_nama: string
   guru_id: number
@@ -165,7 +165,7 @@ export async function generateGuruKitabDefaultAssignments(tahunAjaranId: number)
     query<any>(`
       SELECT k.id, k.marhalah_id, k.mapel_id, mp.nama AS mapel_nama
       FROM kitab k
-      JOIN mapel mp ON mp.id = k.mapel_id
+      LEFT JOIN mapel mp ON mp.id = k.mapel_id
       WHERE k.tahun_ajaran_id = ?
     `, [tahunAjaranId]),
     query<{ id: number; kelas_id: string; sesi: GuruKitabSession; hari_index: number | null; kitab_id: number; source: string }>(`
@@ -247,12 +247,12 @@ export async function getGuruKitabAssignments(tahunAjaranId: number, kelasIds?: 
     FROM guru_kitab_assignment a
     JOIN data_guru dg ON dg.id = a.guru_id
     JOIN kitab kb ON kb.id = a.kitab_id
-    JOIN mapel mp ON mp.id = kb.mapel_id
+    LEFT JOIN mapel mp ON mp.id = kb.mapel_id
     WHERE a.tahun_ajaran_id = ? ${kelasClause}
     ORDER BY a.kelas_id,
       CASE a.sesi WHEN 'shubuh' THEN 0 WHEN 'ashar' THEN 1 ELSE 2 END,
       COALESCE(a.hari_index, -1),
-      mp.nama, kb.nama_kitab
+      kb.nama_kitab
   `, [tahunAjaranId, ...cleanedIds])
 }
 
@@ -270,24 +270,29 @@ function getAssignmentsForEhbSlot(
   lookup: Map<string, GuruKitabAssignmentRow[]>,
   kelasId: string,
   hariIndex: number,
-  mapelId: number
+  kitabId: number | null,
+  mapelId: number | null
 ) {
   const harian = GURU_KITAB_SESSIONS.flatMap(sesi => lookup.get(`${kelasId}|${sesi}|${hariIndex}`) || [])
   const defaults = GURU_KITAB_SESSIONS.flatMap(sesi => lookup.get(`${kelasId}|${sesi}|default`) || [])
-  const rows = (harian.length > 0 ? harian : defaults)
-    .filter(item => Number(item.mapel_id) === Number(mapelId))
+  const matches = (item: GuruKitabAssignmentRow) => (
+    kitabId != null
+      ? Number(item.kitab_id) === Number(kitabId)
+      : mapelId != null && item.mapel_id != null && Number(item.mapel_id) === Number(mapelId)
+  )
+  const rows = (harian.length > 0 ? harian : defaults).filter(matches)
 
-  if (rows.length > 0 || harian.length === 0) return dedupeAssignmentsForHonor(rows)
+  if (rows.length > 0 || harian.length === 0) return dedupeAssignmentsForHonor(rows, kitabId != null)
 
-  return dedupeAssignmentsForHonor(defaults.filter(item => Number(item.mapel_id) === Number(mapelId)))
+  return dedupeAssignmentsForHonor(defaults.filter(matches), kitabId != null)
 }
 
-function dedupeAssignmentsForHonor(rows: GuruKitabAssignmentRow[]) {
+function dedupeAssignmentsForHonor(rows: GuruKitabAssignmentRow[], byKitab: boolean) {
   const seen = new Set<string>()
   const deduped: GuruKitabAssignmentRow[] = []
 
   for (const row of rows) {
-    const key = `${row.guru_id}|${row.mapel_id}`
+    const key = byKitab ? `${row.guru_id}|k:${row.kitab_id}` : `${row.guru_id}|m:${row.mapel_id}`
     if (seen.has(key)) continue
     seen.add(key)
     deduped.push(row)
@@ -301,23 +306,36 @@ export async function getGuruKitabResolvedForEhb(eventId: number): Promise<GuruK
   const event = await queryOne<{ tahun_ajaran_id: number }>('SELECT tahun_ajaran_id FROM ehb_event WHERE id = ?', [eventId])
   if (!event?.tahun_ajaran_id) return []
 
-  const jadwalRows = await query<Pick<GuruKitabResolvedRow,
-    'tanggal' | 'sesi_id' | 'sesi_label' | 'kelas_id' | 'nama_kelas' | 'marhalah_id' |
-    'marhalah_nama' | 'mapel_id' | 'mapel_nama' | 'jumlah_santri'
-  >>(`
+  const jadwalRows = await query<{
+    tanggal: string
+    sesi_id: number
+    sesi_label: string
+    kelas_id: string
+    nama_kelas: string
+    marhalah_id: number
+    marhalah_nama: string
+    kitab_id: number | null
+    kitab_nama: string | null
+    mapel_id: number | null
+    mapel_nama: string | null
+    jumlah_santri: number
+  }>(`
     WITH ${ehbParticipantsCte}, participant_counts AS (
       SELECT kelas_id, COUNT(*) AS jumlah_santri FROM ehb_participants GROUP BY kelas_id
     )
     SELECT
-      j.tanggal, j.sesi_id, j.kelas_id, j.mapel_id, s.label AS sesi_label,
+      j.tanggal, j.sesi_id, j.kelas_id, j.kitab_id, COALESCE(kt.mapel_id, j.mapel_id) AS mapel_id,
+      s.label AS sesi_label,
       k.nama_kelas, k.marhalah_id, m.nama AS marhalah_nama,
+      kt.nama_kitab AS kitab_nama,
       mp.nama AS mapel_nama,
       COALESCE(pc.jumlah_santri, 0) AS jumlah_santri
     FROM ehb_jadwal j
     JOIN ehb_sesi s ON s.id = j.sesi_id
     JOIN kelas k ON k.id = j.kelas_id
     JOIN marhalah m ON m.id = k.marhalah_id
-    JOIN mapel mp ON mp.id = j.mapel_id
+    LEFT JOIN kitab kt ON kt.id = j.kitab_id
+    LEFT JOIN mapel mp ON mp.id = COALESCE(kt.mapel_id, j.mapel_id)
     LEFT JOIN participant_counts pc ON pc.kelas_id = j.kelas_id
     WHERE j.ehb_event_id = ?
     ORDER BY j.tanggal, s.nomor_sesi, m.urutan, k.nama_kelas
@@ -332,17 +350,21 @@ export async function getGuruKitabResolvedForEhb(eventId: number): Promise<GuruK
 
   for (const jadwal of jadwalRows) {
     const hariIndex = getHariIndexFromDate(jadwal.tanggal)
+    const jadwalKitabId = jadwal.kitab_id != null ? Number(jadwal.kitab_id) : null
+    const jadwalMapelId = jadwal.mapel_id != null ? Number(jadwal.mapel_id) : null
     const candidates = getAssignmentsForEhbSlot(
       lookup,
       jadwal.kelas_id,
       hariIndex,
-      Number(jadwal.mapel_id)
+      jadwalKitabId,
+      jadwalMapelId
     )
 
     const seenGuru = new Set<number>()
     for (const item of candidates) {
       if (seenGuru.has(item.guru_id)) continue
-      const packageKey = `${jadwal.kelas_id}|${jadwal.mapel_id}|${item.guru_id}`
+      const itemKey = jadwalKitabId != null ? `k:${jadwalKitabId}` : `m:${jadwalMapelId}`
+      const packageKey = `${jadwal.kelas_id}|${itemKey}|${item.guru_id}`
       if (resolvedPackages.has(packageKey)) continue
       seenGuru.add(item.guru_id)
       resolvedPackages.add(packageKey)
@@ -357,8 +379,8 @@ export async function getGuruKitabResolvedForEhb(eventId: number): Promise<GuruK
         nama_kelas: jadwal.nama_kelas,
         marhalah_id: Number(jadwal.marhalah_id),
         marhalah_nama: jadwal.marhalah_nama,
-        mapel_id: Number(jadwal.mapel_id),
-        mapel_nama: jadwal.mapel_nama,
+        mapel_id: jadwalMapelId,
+        mapel_nama: jadwal.mapel_nama || item.mapel_nama || null,
         kitab_id: item.kitab_id,
         kitab_nama: item.kitab_nama,
         guru_id: item.guru_id,

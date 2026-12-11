@@ -70,5 +70,5 @@ export function contextTime(context: Context) {
 }
 
 export function contextBooks(context: Context) {
-    return context.kitab?.length ? context.kitab.map(k => k.nama + ' / ' + k.mapel).join('; ') : context.kitab_nama + ' / ' + context.mapel_nama;
+    return context.kitab?.length ? context.kitab.map(k => k.nama).join('; ') : context.kitab_nama;
 }
