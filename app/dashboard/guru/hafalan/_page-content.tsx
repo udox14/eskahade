@@ -1157,17 +1157,18 @@ export default function HafalanPageContent() {
     setExporting(true)
     try {
       const result = await getQuranExportRows(kelasId)
-      if (!('rows' in result)) {
-        toast.error(result.error)
+      if (!('rows' in result) || !result.rows) {
+        toast.error(('error' in result && result.error) || 'Ekspor Excel gagal. Coba lagi.')
         return
       }
+      const rows = result.rows
       const XLSX = await import('xlsx')
       const sheet = XLSX.utils.aoa_to_sheet([
         ['NIS', 'Nama Santri', 'Surat', 'Ayat Awal', 'Sampai Ayat', 'Status'],
-        ...result.rows,
+        ...rows,
       ])
       sheet['!cols'] = [14, 32, 20, 12, 14, 34].map(wch => ({ wch }))
-      sheet['!autofilter'] = { ref: `A1:F${result.rows.length + 1}` }
+      sheet['!autofilter'] = { ref: `A1:F${rows.length + 1}` }
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, sheet, 'Hafalan Al-Quran')
       const kelasFilename = kelas.nama_kelas.replace(/[^\p{L}\p{N}_-]+/gu, '_')
