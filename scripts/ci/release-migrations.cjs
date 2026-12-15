@@ -22,6 +22,7 @@ const reviewed = {
   '0205_ehb_jadwal_cetak_override.sql': 'd192442e021ad2fca4db91ee49a6974b6c75bd7de9e513366ad951d53c767862',
   '0206_finance_admin_koperasi_parity.sql': '5b8b15633de11a168890aa3d1dc8fc52f3826886c8c1bac0204e004b04356e46',
   '0207_kitab_primary_migration.sql': '6892b4fd007f8b3d97325c590c98604efa72f4aef3ba4513352ea9c8b4c6d4db',
+  '0208_ranking_admin_sekpen_only.sql': 'ffdfef27527c73c8c3aaef4ccc99fc0210273907ab07de17fb56557a1a79572e',
 };
 
 function validateMigrationChanges(changes) {
