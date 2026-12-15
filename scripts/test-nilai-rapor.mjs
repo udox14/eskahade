@@ -491,6 +491,34 @@ const plain = val => JSON.parse(JSON.stringify(val))
   assert.equal(legerRapor.kelasMeta.nama_kelas, 'Ibt 1A')
   assert.equal(legerRapor.kitab.length, 2)
   assert.equal(legerRapor.siswa.find(s => s.riwayat_id === 'rp2').rata, 40, 'Budi (80 / 2 kitab) = 40')
+
+  // F. Kelas bernilai 0 tidak boleh dihitung/diranking abjad A, & santri nilai 0 mendapat rank 0
+  db.exec(`
+    INSERT INTO kelas VALUES ('k_kosong', 1, 1, 'Ibt 1B', 'u1');
+    INSERT INTO guru_kitab_assignment (tahun_ajaran_id, kelas_id, sesi, hari_index, guru_id, kitab_id, source, is_active) VALUES
+      (1, 'k_kosong', 'maghrib', NULL, 1, 10, 'manual', 1);
+    INSERT INTO santri VALUES
+      ('s3', '003', 'Asep', 'Ayah 3', 'aktif'),
+      ('s4', '004', 'Zaki', 'Ayah 4', 'aktif');
+    INSERT INTO riwayat_pendidikan VALUES
+      ('rp3', 's3', 'k_kosong', 'aktif', NULL),
+      ('rp4', 's4', 'k_kosong', 'aktif', NULL);
+    -- Simulasikan sisa bug lama: Asep sempat terisi rank 1 dengan jumlah_nilai 0 dari guru
+    INSERT INTO ranking VALUES ('rk_bogus', 'rp3', 1, 0, 0, 1, 'Dhoif', 'Catatan lama', 'guru');
+  `)
+  const zeroClassRes = await legerActions.hitungDanSimpanLeger('k_kosong', 1, { force: true, skipLog: true })
+  assert.ok(zeroClassRes.error && zeroClassRes.error.includes('0'), 'Kelas tanpa nilai harus dilewati')
+  const asepCleared = db.prepare("SELECT ranking_kelas, catatan_wali_kelas FROM ranking WHERE riwayat_pendidikan_id = 'rp3' AND semester = 1").get()
+  assert.equal(asepCleared.ranking_kelas, 0, 'Sisa ranking guru bernilai 0 harus direset ke 0')
+  assert.equal(asepCleared.catatan_wali_kelas, 'Catatan lama', 'Catatan wali kelas harus tetap terjaga')
+
+  // Partial: hanya Zaki yang punya nilai -> Zaki rank 1, Asep (0) tetap rank 0
+  db.exec(`INSERT INTO nilai_akademik VALUES ('nz1', 'rp4', 10, 1, 1, 80);`)
+  const partialRes = await legerActions.hitungDanSimpanLeger('k_kosong', 1, { force: true, skipLog: true })
+  assert.equal(partialRes.success, true)
+  assert.equal(partialRes.count, 1)
+  assert.equal(db.prepare("SELECT ranking_kelas FROM ranking WHERE riwayat_pendidikan_id = 'rp4' AND semester = 1").get().ranking_kelas, 1)
+  assert.equal(db.prepare("SELECT ranking_kelas FROM ranking WHERE riwayat_pendidikan_id = 'rp3' AND semester = 1").get().ranking_kelas, 0)
 }
 
 console.log('PASS: test-nilai-rapor (utils, excel diff, xlsx-js-style formatting, leger & rapor SQL invariants)')

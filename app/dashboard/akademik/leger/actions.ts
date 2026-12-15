@@ -1,6 +1,6 @@
 'use server'
 
-import { query, queryOne, batch, generateId } from '@/lib/db'
+import { query, queryOne, execute, batch, generateId } from '@/lib/db'
 import { getCachedTahunAjaranAktif } from '@/lib/cache/master'
 import { getSession } from '@/lib/auth/session'
 import { getOwnKelasIds } from '@/lib/akademik/guru-access'
@@ -1045,6 +1045,28 @@ export async function hitungDanSimpanLeger(
   if (!kitab.length) return { error: 'Belum ada kitab yang di-assign untuk kelas ini di Pembagian Kitab Guru.' }
   if (!siswa.length) return { error: 'Tidak ada siswa aktif di kelas ini.' }
 
+  // Jangan hitung/rangking kelas yang seluruh nilainya masih 0/kosong agar tidak terisi urutan abjad A.
+  const hasAnyPositiveNilai = siswa.some(s => s.jumlah > 0)
+  if (!hasAnyPositiveNilai) {
+    await execute(
+      `UPDATE ranking
+       SET ranking_kelas = 0
+       WHERE semester = ?
+         AND sumber = 'guru'
+         AND COALESCE(jumlah_nilai, 0) <= 0
+         AND riwayat_pendidikan_id IN (
+           SELECT id FROM riwayat_pendidikan WHERE kelas_id = ?
+         )`,
+      [semester, kelasId]
+    )
+    revalidatePath('/dashboard/akademik/leger')
+    revalidatePath('/dashboard/akademik/ranking')
+    revalidatePath('/dashboard/laporan/rapor')
+    return {
+      error: 'Belum ada nilai yang diinput di kelas ini (semua nilai masih 0).',
+    }
+  }
+
   const allIds = siswa.map(s => s.riwayat_id)
   const pinnedRanks = new Set<number>()
   const pinnedIds = new Set<string>()
@@ -1083,6 +1105,11 @@ export async function hitungDanSimpanLeger(
   const ranked = kalkulasi.map(item => ({ ...item, ranking_kelas: 0 }))
   let nextRank = 1
   for (const item of ranked) {
+    // Santri dengan jumlah nilai 0/kosong tidak ikut diberi ranking agar tidak naik berdasarkan abjad A.
+    if (item.jumlah_nilai <= 0) {
+      item.ranking_kelas = 0
+      continue
+    }
     while (pinnedRanks.has(nextRank)) nextRank++
     item.ranking_kelas = nextRank
     nextRank++
@@ -1104,7 +1131,7 @@ export async function hitungDanSimpanLeger(
 
   await chunkedBatch(
     ranked.map(item => {
-      const predikat = getPredikatNilai(item.rata_rata)
+      const predikat = item.jumlah_nilai > 0 ? getPredikatNilai(item.rata_rata) : null
       return {
         sql: `INSERT INTO ranking (id, riwayat_pendidikan_id, semester, jumlah_nilai, rata_rata, ranking_kelas, predikat, sumber)
               VALUES (?, ?, ?, ?, ?, ?, ?, 'guru')
@@ -1122,6 +1149,8 @@ export async function hitungDanSimpanLeger(
     })
   )
 
+  const rankedCount = ranked.filter(item => item.jumlah_nilai > 0).length
+
   if (!opts.skipLog) {
     await logActivity({
       actor: actorFromSession(session),
@@ -1132,11 +1161,11 @@ export async function hitungDanSimpanLeger(
       entityType: 'ranking_batch',
       entityId: `${kelasId}:${semester}`,
       entityLabel: `Leger semester ${semester}`,
-      summary: `Menghitung dan menyimpan leger untuk ${kalkulasi.length} santri (${kitab.length} kitab)`,
+      summary: `Menghitung dan menyimpan leger untuk ${rankedCount} santri bernilai (${kitab.length} kitab)`,
       details: {
         kelas_id: kelasId,
         semester,
-        total_santri: kalkulasi.length,
+        total_santri: rankedCount,
         total_kitab: kitab.length,
       },
     })
@@ -1144,5 +1173,5 @@ export async function hitungDanSimpanLeger(
 
   revalidatePath('/dashboard/akademik/leger')
   revalidatePath('/dashboard/laporan/rapor')
-  return { success: true, count: kalkulasi.length }
+  return { success: true, count: rankedCount }
 }
