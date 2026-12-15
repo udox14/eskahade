@@ -6,7 +6,8 @@ import { terbilang } from "@/lib/terbilang"
 // Helper: Konversi angka → huruf dalam terbilang (Kapital setiap kata)
 // ─────────────────────────────────────────────
 function toHuruf(angka: number | null | undefined): string {
-  if (angka === null || angka === undefined || angka === 0) return '-'
+  if (angka === null || angka === undefined) return '-'
+  if (angka === 0) return 'Nol'
   return terbilang(Math.round(angka))
     .split(' ')
     .map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
@@ -27,6 +28,54 @@ const KEPRIBADIAN_DEFAULT = [
 // ─────────────────────────────────────────────
 // Komponen Utama
 // ─────────────────────────────────────────────
+export type RaporNilaiItem = {
+  mapel: string
+  kitab: string
+  angka: number | null
+  rata_kelas: number
+}
+
+export type RaporKepribadianItem = {
+  label: string
+  predikat: string
+}
+
+export type RaporViewData = {
+  id: string
+  santri_id: string
+  santri: {
+    nama_lengkap: string | null
+    nis: string | null
+    nama_ayah: string | null
+  }
+  kelas: {
+    id: string
+    nama_kelas: string | null
+    grade_lanjutan: string | null
+    naik_marhalah: string | null
+    marhalah: {
+      id: number | null
+      nama: string | null
+    }
+  }
+  wali_kelas_nama: string
+  ranking: {
+    ranking_kelas: number | string
+    total_santri: number | string
+    predikat: string
+    rata_rata: number
+    jumlah_nilai: number
+    catatan_wali_kelas: string
+  }
+  nilai: RaporNilaiItem[]
+  absen: {
+    sakit: number
+    izin: number
+    alfa: number
+  }
+  kepribadian: RaporKepribadianItem[]
+}
+
 export function RaporSatuHalaman({
   data,
   semester,
@@ -37,7 +86,7 @@ export function RaporSatuHalaman({
   pimpinanNama = 'Drs. KH. Ii Abdul Basith Wahab',
   waliTtd,
 }: {
-  data: any
+  data: RaporViewData
   semester: number
   tahunAjaran?: string
   titimangsaTempat?: string
@@ -56,12 +105,13 @@ export function RaporSatuHalaman({
       year: 'numeric',
     })
 
-  // nilaiList = mapel yang DIUJIANKAN di kelas ini (sudah difilter di server).
-  const nilaiList: any[] = data.nilai ?? []
-  const jumlahNilai = nilaiList.reduce((a: number, b: any) => a + (Number(b.angka) || 0), 0)
+  // nilaiList = seluruh kitab ter-assign dari Pembagian Kitab Guru kelas ini.
+  const nilaiList: RaporNilaiItem[] = data.nilai ?? []
+  const hasAnyFilledScore = nilaiList.some(b => b.angka !== null && b.angka !== undefined)
+  const jumlahNilai = nilaiList.reduce((a, b) => a + (Number(b.angka) || 0), 0)
 
-  // Rata-rata = jumlah nilai / banyak mapel DIUJIANKAN (bukan yang diisi santri).
-  // Santri yang tidak ikut satu mapel => nilai 0, tetap masuk pembagi.
+  // Rata-rata = jumlah nilai / banyak seluruh kitab ter-assign (bukan yang diisi santri).
+  // Santri yang kosong pada satu kitab => 0, tetap masuk pembagi.
   const rataRata: number =
     nilaiList.length > 0
       ? parseFloat((jumlahNilai / nilaiList.length).toFixed(2))
@@ -211,18 +261,18 @@ export function RaporSatuHalaman({
               </td>
             </tr>
           ) : (
-            nilaiList.map((n: any, idx: number) => {
+            nilaiList.map((n, idx) => {
               const angka = n.angka ?? null
-              const isEmpty = angka === null || angka === 0
+              const isEmpty = angka === null || angka === undefined
               return (
                 <tr key={idx}>
                   <td className="border border-black px-2 py-[4px] text-center whitespace-nowrap">{idx + 1}</td>
                   <td className="border border-black px-3 py-[4px] font-semibold uppercase whitespace-nowrap">{n.mapel}</td>
-                  <td className="border border-black px-3 py-[4px] italic whitespace-nowrap">{isEmpty ? '-' : n.kitab}</td>
+                  <td className="border border-black px-3 py-[4px] italic whitespace-nowrap">{n.kitab}</td>
                   <td className="border border-black px-2 py-[4px] text-center whitespace-nowrap">{isEmpty ? '-' : angka}</td>
                   <td className="border border-black px-3 py-[4px] italic whitespace-nowrap">{isEmpty ? '-' : toHuruf(angka)}</td>
                   <td className="border border-black px-2 py-[4px] text-center whitespace-nowrap">
-                    {isEmpty ? '-' : (n.rata_kelas > 0 ? Number(n.rata_kelas).toFixed(2) : '-')}
+                    {n.rata_kelas > 0 ? Number(n.rata_kelas).toFixed(2) : '-'}
                   </td>
                 </tr>
               )
@@ -232,9 +282,9 @@ export function RaporSatuHalaman({
           {/* Jumlah Nilai */}
           <tr className="font-semibold">
             <td colSpan={3} className="border border-black px-3 py-[5px] text-center whitespace-nowrap">Jumlah Nilai</td>
-            <td className="border border-black px-2 py-[5px] text-center whitespace-nowrap">{jumlahNilai > 0 ? jumlahNilai : '-'}</td>
+            <td className="border border-black px-2 py-[5px] text-center whitespace-nowrap">{hasAnyFilledScore ? jumlahNilai : '-'}</td>
             <td colSpan={2} className="border border-black px-3 py-[5px] italic whitespace-nowrap">
-              {jumlahNilai > 0 ? toHuruf(jumlahNilai) : '-'}
+              {hasAnyFilledScore ? toHuruf(jumlahNilai) : '-'}
             </td>
           </tr>
 
@@ -242,7 +292,7 @@ export function RaporSatuHalaman({
           <tr className="font-semibold">
             <td colSpan={3} className="border border-black px-3 py-[5px] text-center whitespace-nowrap">Nilai Rata-Rata</td>
             <td colSpan={3} className="border border-black px-2 py-[5px] text-center whitespace-nowrap">
-              {rataRata > 0 ? rataRata.toFixed(2) : '-'}
+              {hasAnyFilledScore ? rataRata.toFixed(2) : '-'}
             </td>
           </tr>
         </tbody>

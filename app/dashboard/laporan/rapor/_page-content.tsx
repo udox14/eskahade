@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getDaftarCetakRapor,
   getDataIdentitas,
@@ -17,10 +17,11 @@ import {
   updateIdentitasSantriRapor,
 } from './actions'
 import { IdentitasSantriHalaman } from './identitas-view'
-import { RaporSatuHalaman } from './rapor-view'
+import { RaporSatuHalaman, type RaporViewData } from './rapor-view'
 import Pagination, { usePagination } from '@/components/ui/pagination'
 import { useReactToPrint } from '@/lib/pdf/client'
 import { TtdEditorModal, type TtdValue } from '@/components/print/ttd-editor-modal'
+import { exportLegerExcel } from '@/app/dashboard/akademik/leger/_leger-export'
 import {
   CalendarCog,
   CalendarDays,
@@ -38,7 +39,61 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
-type PrintKind = 'rapor' | 'identitas'
+type PrintState =
+  | { kind: 'rapor'; rows: RaporViewData[]; title: string }
+  | { kind: 'identitas'; rows: IdentitasDataRow[]; title: string }
+
+type TahunAjaranOption = {
+  id: number
+  nama: string
+  is_active: number
+}
+
+type KelasOption = {
+  id: string
+  nama_kelas: string
+}
+
+type DaftarRaporRow = {
+  riwayat_id: string
+  santri_id: string
+  nis: string
+  nama: string
+  kelas: {
+    id: string
+    nama_kelas: string | null
+    marhalah: { id: number | null; nama: string | null }
+  }
+  status_nilai: {
+    terisi: number
+    total: number
+    lengkap: boolean
+  }
+}
+
+type IdentitasDataRow = {
+  riwayat_id: string
+  santri_id: string
+  nama_lengkap: string | null
+  nis: string | null
+  nik: string | null
+  tempat_lahir: string | null
+  tanggal_lahir: string | null
+  jenis_kelamin: string | null
+  nama_ayah: string | null
+  nama_ibu: string | null
+  alamat: string | null
+  alamat_lengkap: string | null
+  kecamatan: string | null
+  kab_kota: string | null
+  provinsi: string | null
+  asrama: string | null
+  kamar: string | null
+  tahun_masuk: number | null
+  no_wa_ortu: string | null
+  kelas: string | null
+  tahun_ajaran: string | null
+}
 
 
 const emptyIdentitasForm = {
@@ -63,22 +118,24 @@ const emptyIdentitasForm = {
   tahun_masuk: '',
 }
 
+type IdentitasFormState = typeof emptyIdentitasForm
+
 export default function CetakRaporPage() {
-  const [tahunAjaranList, setTahunAjaranList] = useState<any[]>([])
+  const [tahunAjaranList, setTahunAjaranList] = useState<TahunAjaranOption[]>([])
   const [selectedTA, setSelectedTA] = useState<number | undefined>(undefined)
-  const [kelasList, setKelasList] = useState<any[]>([])
+  const [kelasList, setKelasList] = useState<KelasOption[]>([])
   const [selectedKelas, setSelectedKelas] = useState('')
   const [selectedSemester, setSelectedSemester] = useState('1')
   const [tahunAjaran, setTahunAjaran] = useState('')
 
-  const [daftar, setDaftar] = useState<any[]>([])
-  const [dataRapor, setDataRapor] = useState<any[]>([])
-  const [dataIdentitas, setDataIdentitas] = useState<any[]>([])
+  const [daftar, setDaftar] = useState<DaftarRaporRow[]>([])
+  const [dataRapor, setDataRapor] = useState<RaporViewData[]>([])
+  const [dataIdentitas, setDataIdentitas] = useState<IdentitasDataRow[]>([])
   const [loading, setLoading] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [editIdentitasOpen, setEditIdentitasOpen] = useState(false)
   const [identitySaving, setIdentitySaving] = useState(false)
-  const [identitasForm, setIdentitasForm] = useState<any>(emptyIdentitasForm)
+  const [identitasForm, setIdentitasForm] = useState<IdentitasFormState>(emptyIdentitasForm)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(20)
 
@@ -94,9 +151,7 @@ export default function CetakRaporPage() {
   const [waliTtd, setWaliTtd] = useState<{ url: string; x: number; y: number; w: number; nama: string | null } | null>(null)
   const [waliTtdOpen, setWaliTtdOpen] = useState(false)
 
-  const [printKind, setPrintKind] = useState<PrintKind>('rapor')
-  const [printRows, setPrintRows] = useState<any[]>([])
-  const [printTitle, setPrintTitle] = useState('Cetak_Rapor')
+  const [printState, setPrintState] = useState<PrintState | null>(null)
   const [printQueued, setPrintQueued] = useState(false)
   const printRef = useRef<HTMLDivElement | null>(null)
 
@@ -142,7 +197,7 @@ export default function CetakRaporPage() {
 
   const handlePrint = useReactToPrint({
     contentRef: printRef,
-    documentTitle: printTitle,
+    documentTitle: printState?.title || 'Cetak_Rapor',
     pageStyle,
     onAfterPrint: () => {
       toast.success('Dokumen dikirim ke printer.')
@@ -155,7 +210,7 @@ export default function CetakRaporPage() {
   useEffect(() => {
     getTahunAjaranList().then(list => {
       setTahunAjaranList(list)
-      const aktif = list.find((t: any) => t.is_active === 1)
+      const aktif = list.find(t => t.is_active === 1)
       if (aktif) setSelectedTA(aktif.id)
     })
     getRaporTitimangsa().then(setTitimangsa).catch(() => {})
@@ -164,7 +219,7 @@ export default function CetakRaporPage() {
 
   useEffect(() => {
     if (!selectedTA) return
-    const ta = tahunAjaranList.find((t: any) => Number(t.id) === Number(selectedTA))
+    const ta = tahunAjaranList.find(t => Number(t.id) === Number(selectedTA))
     if (ta) setTahunAjaran(ta.nama)
     setSelectedKelas('')
     setDaftar([])
@@ -182,7 +237,7 @@ export default function CetakRaporPage() {
   // Pakai CSS `zoom` (bukan `transform: scale`): zoom me-reflow layout sehingga
   // Chrome mencetak teks sebagai vektor (selectable, file kecil). `transform`
   // memaksa Chrome meraster sheet jadi bitmap => PDF berupa gambar & berat.
-  const fitSheetsToPage = () => {
+  const fitSheetsToPage = useCallback(() => {
     const root = printRef.current
     if (!root) return
     const PXW = (paper.w / 25.4) * 96
@@ -203,10 +258,10 @@ export default function CetakRaporPage() {
       if (scale < 1) el.style.setProperty('zoom', String(scale))
       wrap.style.height = ''
     })
-  }
+  }, [paper.h, paper.w])
 
   useEffect(() => {
-    if (!printQueued || printRows.length === 0) return
+    if (!printQueued || !printState || printState.rows.length === 0) return
 
     const timer = window.setTimeout(() => {
       toast.info('Menyiapkan dokumen untuk dicetak...')
@@ -216,7 +271,7 @@ export default function CetakRaporPage() {
     }, 80)
 
     return () => window.clearTimeout(timer)
-  }, [handlePrint, printQueued, printRows])
+  }, [fitSheetsToPage, handlePrint, printQueued, printState])
 
   const handleLoad = async () => {
     if (!selectedKelas) {
@@ -229,7 +284,7 @@ export default function CetakRaporPage() {
     setDaftar([])
     setDataRapor([])
     setDataIdentitas([])
-    setPrintRows([])
+    setPrintState(null)
     setCurrentPage(1)
 
     try {
@@ -247,42 +302,54 @@ export default function CetakRaporPage() {
       setWaliTtd(waliTtdData)
 
       if (!list.siswa?.length) {
-        toast.info('Data Kosong', { description: 'Belum ada santri aktif di kelas ini.' })
+        toast.info('Data Kosong', { id: loadToast, description: 'Belum ada santri aktif di kelas ini.' })
+      } else if (!list.kitab?.length) {
+        toast.warning('Kitab Guru Belum Diatur', {
+          id: loadToast,
+          description: `Memuat ${list.siswa.length} santri, namun belum ada kitab aktif di Pembagian Kitab Guru.`,
+        })
       } else {
-        toast.success('Data Siap', { description: `Berhasil memuat ${list.siswa.length} santri.` })
+        toast.success('Data Siap', { id: loadToast, description: `Berhasil memuat ${list.siswa.length} santri.` })
       }
     } catch (error) {
       console.error(error)
-      toast.error('Terjadi Kesalahan', { description: 'Gagal mengambil data dari server.' })
+      toast.error('Terjadi Kesalahan', { id: loadToast, description: 'Gagal mengambil data dari server.' })
     } finally {
       setLoading(false)
-      toast.dismiss(loadToast)
     }
   }
 
-  const queuePrint = (kind: PrintKind, rows: any[], title: string) => {
+  function queuePrint(kind: 'rapor', rows: RaporViewData[], title: string): void
+  function queuePrint(kind: 'identitas', rows: IdentitasDataRow[], title: string): void
+  function queuePrint(
+    kind: 'rapor' | 'identitas',
+    rows: RaporViewData[] | IdentitasDataRow[],
+    title: string
+  ) {
     if (!rows.length) {
       toast.warning('Tidak ada data untuk dicetak.')
       return
     }
 
-    setPrintKind(kind)
-    setPrintRows(rows)
-    setPrintTitle(title)
+    if (kind === 'rapor') {
+      setPrintState({ kind: 'rapor', rows: rows as RaporViewData[], title })
+    } else {
+      setPrintState({ kind: 'identitas', rows: rows as IdentitasDataRow[], title })
+    }
     setPrintQueued(true)
   }
 
-  const printRaporOne = (row: any) => {
+  const printRaporOne = (row: DaftarRaporRow) => {
     const rapor = dataRapor.find(item => item.id === row.riwayat_id)
     queuePrint('rapor', rapor ? [rapor] : [], `Rapor_${row.nama}_Smt${selectedSemester}`)
   }
 
-  const printIdentitasOne = (row: any) => {
+  const printIdentitasOne = (row: DaftarRaporRow) => {
     const identitas = dataIdentitas.find(item => item.riwayat_id === row.riwayat_id)
     queuePrint('identitas', identitas ? [identitas] : [], `Identitas_${row.nama}`)
   }
 
-  const openEditIdentitas = (row: any) => {
+  const openEditIdentitas = (row: DaftarRaporRow) => {
     const identitas = dataIdentitas.find(item => item.riwayat_id === row.riwayat_id)
     if (!identitas) {
       toast.warning('Data identitas belum tersedia.')
@@ -290,16 +357,31 @@ export default function CetakRaporPage() {
     }
 
     setIdentitasForm({
-      ...emptyIdentitasForm,
-      ...identitas,
-      tanggal_lahir: identitas.tanggal_lahir || '',
+      riwayat_id: identitas.riwayat_id,
+      santri_id: identitas.santri_id,
+      nis: identitas.nis ?? '',
+      nama_lengkap: identitas.nama_lengkap ?? '',
+      nik: identitas.nik ?? '',
+      tempat_lahir: identitas.tempat_lahir ?? '',
+      tanggal_lahir: identitas.tanggal_lahir ?? '',
+      jenis_kelamin: identitas.jenis_kelamin ?? 'L',
+      nama_ayah: identitas.nama_ayah ?? '',
+      nama_ibu: identitas.nama_ibu ?? '',
+      no_wa_ortu: identitas.no_wa_ortu ?? '',
+      alamat: identitas.alamat ?? '',
+      alamat_lengkap: identitas.alamat_lengkap ?? '',
+      kecamatan: identitas.kecamatan ?? '',
+      kab_kota: identitas.kab_kota ?? '',
+      provinsi: identitas.provinsi ?? '',
+      asrama: identitas.asrama ?? '',
+      kamar: identitas.kamar ?? '',
       tahun_masuk: identitas.tahun_masuk ? String(identitas.tahun_masuk) : '',
     })
     setEditIdentitasOpen(true)
   }
 
-  const setIdentitasField = (field: string, value: string) => {
-    setIdentitasForm((prev: any) => ({ ...prev, [field]: value }))
+  const setIdentitasField = (field: keyof IdentitasFormState, value: string) => {
+    setIdentitasForm(prev => ({ ...prev, [field]: value }))
   }
 
   const handleSaveIdentitas = async () => {
@@ -309,11 +391,11 @@ export default function CetakRaporPage() {
     try {
       const res = await updateIdentitasSantriRapor(identitasForm)
       if (res?.error) {
-        toast.error(res.error)
+        toast.error(res.error, { id: toastId })
         return
       }
       if (!res?.data) {
-        toast.error('Server tidak mengembalikan data identitas terbaru.')
+        toast.error('Server tidak mengembalikan data identitas terbaru.', { id: toastId })
         return
       }
 
@@ -336,12 +418,11 @@ export default function CetakRaporPage() {
         : item
       ))
       setEditIdentitasOpen(false)
-      toast.success('Identitas santri berhasil diperbarui.')
+      toast.success('Identitas santri berhasil diperbarui.', { id: toastId })
     } catch (error) {
       console.error(error)
-      toast.error('Gagal menyimpan identitas santri.')
+      toast.error('Gagal menyimpan identitas santri.', { id: toastId })
     } finally {
-      toast.dismiss(toastId)
       setIdentitySaving(false)
     }
   }
@@ -357,17 +438,16 @@ export default function CetakRaporPage() {
     try {
       const res = await saveRaporTitimangsa(titimangsaForm.tempat, titimangsaForm.tanggal)
       if (res?.error) {
-        toast.error(res.error)
+        toast.error(res.error, { id: toastId })
         return
       }
       if (res?.data) setTitimangsa(res.data)
       setTitimangsaModalOpen(false)
-      toast.success('Titimangsa rapor tersimpan.')
+      toast.success('Titimangsa rapor tersimpan.', { id: toastId })
     } catch (error) {
       console.error(error)
-      toast.error('Gagal menyimpan titimangsa.')
+      toast.error('Gagal menyimpan titimangsa.', { id: toastId })
     } finally {
-      toast.dismiss(toastId)
       setTitimangsaSaving(false)
     }
   }
@@ -390,48 +470,44 @@ export default function CetakRaporPage() {
   }
 
   const handleExportLeger = async () => {
-    if (!selectedKelas) return toast.warning('Pilih kelas terlebih dahulu.')
+    if (!selectedKelas) {
+      toast.warning('Pilih kelas terlebih dahulu.')
+      return
+    }
 
     setIsExporting(true)
-    const toastId = toast.loading('Download leger Excel...')
+    const toastId = toast.loading('Menyiapkan file Excel Leger...')
 
     try {
-      const XLSX = await import('xlsx')
       const dataLeger = await getLegerRaporData(selectedKelas, Number(selectedSemester))
 
+      if (!dataLeger.kitab.length) {
+        toast.warning('Belum ada kitab aktif di Pembagian Kitab Guru untuk kelas ini.', { id: toastId })
+        return
+      }
       if (!dataLeger.siswa.length) {
-        toast.info('Data leger kosong.')
+        toast.info('Data leger kosong.', { id: toastId })
         return
       }
 
-      const headers = [
-        'No',
-        'NIS',
-        'Nama Santri',
-        ...dataLeger.kitab.map((k: any) => k.nama_kitab),
-        'Jumlah',
-        'Rata-rata',
-        'Ranking',
-      ]
-      const rows = dataLeger.siswa.map((s: any, idx: number) => {
-        const rowData: any[] = [idx + 1, s.nis, s.nama]
-        dataLeger.kitab.forEach((k: any) => rowData.push(s.nilai[k.id] || ''))
-        rowData.push(s.jumlah || '', s.rata || '', s.rank || '')
-        return rowData
+      await exportLegerExcel({
+        kelasMeta: dataLeger.kelasMeta ?? {
+          id: selectedKelas,
+          nama_kelas: selectedKelasName,
+          marhalah_nama: '-',
+          tahun_ajaran_nama: tahunAjaran || '-',
+          wali_kelas_nama: waliTtd?.nama || '',
+        },
+        semester: Number(selectedSemester),
+        kitab: dataLeger.kitab,
+        siswa: dataLeger.siswa,
       })
-
-      const ws = XLSX.utils.aoa_to_sheet([headers, ...rows])
-      ws['!cols'] = headers.map((header) => ({ wch: header === 'Nama Santri' ? 28 : 14 }))
-      const wb = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(wb, ws, `Leger ${selectedKelasName}`)
-      XLSX.writeFile(wb, `Leger_${selectedKelasName}_Semester_${selectedSemester}.xlsx`)
-      toast.success('Leger berhasil didownload.')
+      toast.success('File Excel Leger berhasil diunduh.', { id: toastId })
     } catch (error) {
       console.error(error)
-      toast.error('Gagal export leger.')
+      toast.error('Gagal export leger Excel.', { id: toastId })
     } finally {
       setIsExporting(false)
-      toast.dismiss(toastId)
     }
   }
 
@@ -652,9 +728,9 @@ export default function CetakRaporPage() {
 
       <div className="fixed -left-[10000px] top-0 print:static print:left-0">
         <div ref={printRef} className="w-fit bg-white print:w-full">
-          {printKind === 'rapor' ? (
+          {printState?.kind === 'rapor' ? (
             <div>
-              {printRows.map((siswa) => (
+              {printState.rows.map((siswa) => (
                 <div key={siswa.id} className="sheet-wrap">
                   <RaporSatuHalaman
                     data={siswa}
@@ -669,15 +745,15 @@ export default function CetakRaporPage() {
                 </div>
               ))}
             </div>
-          ) : (
+          ) : printState?.kind === 'identitas' ? (
             <div>
-              {printRows.map((siswa) => (
+              {printState.rows.map((siswa) => (
                 <div key={siswa.riwayat_id} className="sheet-wrap">
                   <IdentitasSantriHalaman data={siswa} />
                 </div>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
